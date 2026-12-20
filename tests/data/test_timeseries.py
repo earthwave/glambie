@@ -209,8 +209,8 @@ def test_as_cumulative_timeseries_zero_at_date():
 
     cumulative = timeseries.data.as_cumulative_timeseries(zero_at_date=2002.0)
 
-    np.testing.assert_array_equal(timeseries.data.changes, changes)
-    np.testing.assert_array_equal(timeseries.data.errors, errors)
+    np.testing.assert_array_equal(timeseries.data.changes, np.array([1.0, 2.0, 3.0]))
+    np.testing.assert_array_equal(timeseries.data.errors, np.array([0.1, 0.2, 0.3]))
     np.testing.assert_array_equal(
         cumulative["changes"], np.array([-3.0, -2.0, 0.0, 3.0])
     )

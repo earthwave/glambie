@@ -15,7 +15,6 @@ region_run_settings:
     - Wang_ICESat
     - JakobGourmelen_alt
     - CryoTEMPO-EOLIS_annu
-    - Helm_CS_SWATH_HMA
     - Wang et al
     - Wang_CryoSat2
     exclude_trend_datasets :

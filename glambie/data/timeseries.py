@@ -178,9 +178,10 @@ class TimeseriesData:
         Parameters
         ----------
         zero_at_date : float | None, optional
-            Date at which to set cumulative changes to zero using the nearest
-            available date. If None, the cumulative series starts at zero at
-            the first date.
+            Target date for a zero cumulative value. The value is set to zero
+            at the nearest available date, so it is approximate if the target
+            falls between samples. If None, the series starts at zero at its
+            first date.
 
         Returns
         -------

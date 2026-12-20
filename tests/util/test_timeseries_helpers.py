@@ -282,6 +282,18 @@ def test_derivative_to_cumulative_errors():
     )
 
 
+def test_derivative_to_cumulative_multiple_gaps():
+    dates, changes = derivative_to_cumulative(
+        [2000, 2002, 2004], [2001, 2003, 2005], [1, 2, 3]
+    )
+    np.testing.assert_array_equal(
+        dates, [2000, 2001, 2002, 2002, 2003, 2004, 2004, 2005]
+    )
+    np.testing.assert_allclose(
+        changes, [0, 1, np.nan, 1, 3, np.nan, 3, 6], equal_nan=True
+    )
+
+
 def test_derivative_to_cumulative_and_back_gives_initial_input_again():
     start_dates = [2010, 2011, 2012]
     end_dates = [2011, 2012, 2013]

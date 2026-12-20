@@ -505,7 +505,8 @@ def derivative_to_cumulative(
         end_dates = list(
             end_dates.copy()
         )  # make sure we are not editing the original list
-        for idx in indices_of_gaps:
+        for gap_number, original_idx in enumerate(indices_of_gaps):
+            idx = original_idx + 2 * gap_number
             start_date_to_insert = end_dates[idx]
             end_date_to_insert = start_dates[idx + 1]
             # add no data row

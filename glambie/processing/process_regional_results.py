@@ -331,13 +331,13 @@ def combine_within_one_region(
     combined_ts, _ = catalogue_data_group_results.average_timeseries_in_catalogue(
         remove_trend=True,
         add_trend_after_averaging=True,
-        out_data_group=GLAMBIE_DATA_GROUPS["consensus"],
+        out_data_group=GLAMBIE_DATA_GROUPS["combination"],
     )
     if output_path_handler is not None:
         output_path = output_path_handler.get_plot_output_file_path(
             region=combined_ts.region,
-            data_group=GLAMBIE_DATA_GROUPS["consensus"],
-            plot_file_name="1_consensus_sources_mwe.png",
+            data_group=GLAMBIE_DATA_GROUPS["combination"],
+            plot_file_name="1_combination_of_sources_mwe.png",
         )
         output_path_unc = output_path.replace("mwe", "mwe_unc")
 
@@ -357,8 +357,8 @@ def combine_within_one_region(
         combined_ts.save_data_as_csv(
             output_path_handler.get_csv_output_file_path(
                 region=combined_ts.region,
-                data_group=GLAMBIE_DATA_GROUPS["consensus"],
-                csv_file_name=f"consensus_hydrological_year_mwe_{combined_ts.region.name}.csv",
+                data_group=GLAMBIE_DATA_GROUPS["combination"],
+                csv_file_name=f"combination_hydrological_year_mwe_{combined_ts.region.name}.csv",
             )
         )
     return combined_ts
@@ -407,8 +407,8 @@ def convert_and_save_one_region_to_gigatonnes(
     if output_path_handler is not None:
         output_path = output_path_handler.get_plot_output_file_path(
             region=combined_region_timeseries_gt.region,
-            data_group=GLAMBIE_DATA_GROUPS["consensus"],
-            plot_file_name="2_consensus_sources_gt.png",
+            data_group=GLAMBIE_DATA_GROUPS["combination"],
+            plot_file_name="2_combination_of_sources_gt.png",
         )
         output_path_unc = output_path.replace("gt", "gt_unc")
 
@@ -428,8 +428,8 @@ def convert_and_save_one_region_to_gigatonnes(
         combined_region_timeseries_gt.save_data_as_csv(
             output_path_handler.get_csv_output_file_path(
                 region=combined_region_timeseries_gt.region,
-                data_group=GLAMBIE_DATA_GROUPS["consensus"],
-                csv_file_name=f"consensus_hydrological_year_gt_{combined_region_timeseries_gt.region.name}.csv",
+                data_group=GLAMBIE_DATA_GROUPS["combination"],
+                csv_file_name=f"combination_hydrological_year_gt_{combined_region_timeseries_gt.region.name}.csv",
             )
         )
 

@@ -73,7 +73,7 @@ def run_global_results(
         # 1 in mwe
         plot_output_file = output_path_handler.get_plot_output_file_path(
             region=REGIONS["global"],
-            data_group=GLAMBIE_DATA_GROUPS["consensus"],
+            data_group=GLAMBIE_DATA_GROUPS["combination"],
             plot_file_name="1_global_picture_mwe.png",
         )
         plot_combination_of_regions_to_global(
@@ -84,14 +84,14 @@ def run_global_results(
         )
         csv_output_file = output_path_handler.get_csv_output_file_path(
             region=REGIONS["global"],
-            data_group=GLAMBIE_DATA_GROUPS["consensus"],
+            data_group=GLAMBIE_DATA_GROUPS["combination"],
             csv_file_name="global_mwe.csv",
         )
         global_timeseries_mwe.save_data_as_csv(csv_output_file)
         # 2 in gigatonnes
         plot_output_file = output_path_handler.get_plot_output_file_path(
             region=REGIONS["global"],
-            data_group=GLAMBIE_DATA_GROUPS["consensus"],
+            data_group=GLAMBIE_DATA_GROUPS["combination"],
             plot_file_name="2_global_picture_gt.png",
         )
         plot_combination_of_regions_to_global(
@@ -103,7 +103,7 @@ def run_global_results(
         # plot without global timeseries
         plot_output_file = output_path_handler.get_plot_output_file_path(
             region=REGIONS["global"],
-            data_group=GLAMBIE_DATA_GROUPS["consensus"],
+            data_group=GLAMBIE_DATA_GROUPS["combination"],
             plot_file_name="3_global_picture_gt_regional.png",
         )
         plot_combination_of_regions_to_global(
@@ -115,7 +115,7 @@ def run_global_results(
         )
         csv_output_file = output_path_handler.get_csv_output_file_path(
             region=REGIONS["global"],
-            data_group=GLAMBIE_DATA_GROUPS["consensus"],
+            data_group=GLAMBIE_DATA_GROUPS["combination"],
             csv_file_name="global_gt.csv",
         )
         global_timeseries_gt.save_data_as_csv(csv_output_file)
@@ -129,8 +129,8 @@ def run_global_results(
                 result.save_data_as_csv(
                     output_path_handler.get_csv_output_file_path(
                         region=result.region,
-                        data_group=GLAMBIE_DATA_GROUPS["consensus"],
-                        csv_file_name=f"consensus_calendar_year_{result.unit.lower()}_{result.region.name}.csv",
+                        data_group=GLAMBIE_DATA_GROUPS["combination"],
+                        csv_file_name=f"combination_calendar_year_{result.unit.lower()}_{result.region.name}.csv",
                     )
                 )
 
@@ -310,7 +310,7 @@ def _combine_regional_results_into_global(
 
     return Timeseries(
         region=REGIONS["global"],
-        data_group=GLAMBIE_DATA_GROUPS["consensus"],
+        data_group=GLAMBIE_DATA_GROUPS["combination"],
         data=ts_data,
         unit=reference_dataset_for_metadata.unit,
         uncertainty_level=reference_dataset_for_metadata.uncertainty_level,

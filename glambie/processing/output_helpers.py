@@ -80,11 +80,11 @@ def save_all_csvs_for_region_data_group_processing(
     # save out combined timeseries
     timeseries_annual_combined.save_data_as_csv(
         output_path_handler.get_csv_output_file_path(
-            region=region, data_group=data_group, csv_file_name="annual-combined.csv"
+            region=region, data_group=data_group, csv_file_name="annual-combined-result.csv"
         )
     )
     timeseries_trend_combined.save_data_as_csv(
         output_path_handler.get_csv_output_file_path(
-            region=region, data_group=data_group, csv_file_name="trends-combined.csv"
+            region=region, data_group=data_group, csv_file_name="trends-combined-result.csv"
         )
     )

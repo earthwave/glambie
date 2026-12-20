@@ -83,7 +83,7 @@ def fetch_timeseries_dataframe_from_bucket(
         GlaMBIE GCP bucket URI (e.g. gs://glambie2-submissions)
     data_group : GlambieDataGroup
         The GlambieDataGroup for the submission.
-        Note that 'demdiff_and_glaciological' and 'consensus' Data Groups never appear in the submission system.
+        Note that 'demdiff_and_glaciological' and 'combination' Data Groups never appear in the submission system.
 
     Returns
     -------
@@ -91,11 +91,17 @@ def fetch_timeseries_dataframe_from_bucket(
         A dataframe containing the loaded submission data. Will have a different format per data_group.
     """
     _instantiate_storage_client_if_needed()
+    submission_system_data_group_name = (
+        data_group.name.lower()
+        .replace("demdiff", "dem_differencing")
+        .replace("hybrid", "combined")
+    )
+
     csv_name_in_bucket = (
         "_".join(
             [
                 region.short_name.lower(),
-                data_group.name.lower().replace("demdiff", "dem_differencing"),
+                submission_system_data_group_name,
                 user_group.replace(" ", "_").lower(),
             ]
         )
@@ -170,15 +176,21 @@ def download_dataset_information_file_to_disk(
         The user group for the submission (called "group_name" within the submission system)
     data_group : GlambieDataGroup
         The GlambieDataGroup for the submission.
-        Note that 'demdiff_and_glaciological' and 'consensus' Data Groups never appear in the submission system.
+        Note that 'demdiff_and_glaciological' and 'combination' Data Groups never appear in the submission system.
     target_directory : Optional[str]
         The directory into which to download the file, by default the current working directory.
     """
     _instantiate_storage_client_if_needed()
+    submission_system_data_group_name = (
+        data_group.name.lower()
+        .replace("demdiff", "dem_differencing")
+        .replace("hybrid", "combined")
+    )
+
     dataset_information_filename = (
         "_".join(
             [
-                data_group.name.lower().replace("demdiff", "dem_differencing"),
+                submission_system_data_group_name,
                 "dataset_information",
                 re.sub(r"[^0-9a-zA-Z]+", "-", user_group),
             ]

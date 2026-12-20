@@ -14,12 +14,12 @@ GLAMBIE_DATA_GROUPS = {
     "demdiff": GlambieDataGroup(name="demdiff", long_name="DEM differencing"),
     "gravimetry": GlambieDataGroup(name="gravimetry", long_name="Gravimetry"),
     "glaciological": GlambieDataGroup(name="glaciological", long_name="Glaciological"),
-    "combined": GlambieDataGroup(name="combined", long_name="Combination of methods"),
+    "hybrid": GlambieDataGroup(name="hybrid", long_name="Hybrid of different data groups"),
     "demdiff_and_glaciological": GlambieDataGroup(
         name="demdiff_and_glaciological", long_name="DEM diff. & glaciol."
     ),
-    "consensus": GlambieDataGroup(
-        name="consensus", long_name="Reconciliation of multiple data sets"
+    "combination": GlambieDataGroup(
+        name="combination", long_name="Combination of multiple data sets"
     ),
     "model": GlambieDataGroup(
         name="model", long_name="Model-based estimates"

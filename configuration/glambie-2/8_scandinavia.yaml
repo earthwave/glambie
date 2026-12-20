@@ -17,6 +17,7 @@ region_run_settings:
     - Helm_CS_SWATH_HMA
     exclude_trend_datasets :
     - CryoTEMPO-EOLIS_annu
+    - Wang_ICESat
     include_hybrid_annual_datasets:
     - 
     include_hybrid_trend_datasets:

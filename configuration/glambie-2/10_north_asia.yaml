@@ -14,6 +14,8 @@ region_run_settings:
     - Menounos et al
     - Wang_ICESat
     - Wang et al
+    exclude_trend_datasets :
+    - Wang_ICESat
     include_hybrid_annual_datasets:
     - 
     include_hybrid_trend_datasets:

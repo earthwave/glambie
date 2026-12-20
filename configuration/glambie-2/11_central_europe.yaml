@@ -14,7 +14,7 @@ region_run_settings:
     - Menounos et al
     - Wang_ICESat
     - CryoTEMPO-EOLIS_annu
-    - Helm_CS_SWATH
+    - Helm_CS_SWATH_HMA
     - Wang_CryoSat2
     - Wang et al
     exclude_trend_datasets :

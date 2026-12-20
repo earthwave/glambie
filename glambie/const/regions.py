@@ -315,7 +315,7 @@ REGIONS = {
         area_change_reference_year=1991,
         glaciological_year_start=0.25,
     ),
-        "high_mountain_asia": RGIRegion(
+    "high_mountain_asia": RGIRegion(
         rgi_id=20,
         name="high_mountain_asia",
         long_name="High Mountain Asia",

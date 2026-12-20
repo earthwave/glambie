@@ -30,7 +30,6 @@ from glambie.const.density_uncertainty import get_density_uncertainty_over_surve
 from glambie.const.constants import ExtractTrendsMethod
 
 
-
 import numpy as np
 import pandas as pd
 
@@ -1230,7 +1229,7 @@ class Timeseries:
     def normalize_to_zero_at_date(self, normalize_date: float) -> Timeseries:
         """
         Normalizes the cumulative timeseries to zero at a specific date.
-        
+
         This is useful for aligning timeseries from different datasets where you want them
         to start from the same baseline at a given year. For example, to align GlaMBIE-2 data
         to start at 0 at year 2000 when GlaMBIE-1 begins.
@@ -1253,14 +1252,14 @@ class Timeseries:
         """
 
         object_copy = self.copy()
-        
+
         adjusted_changes = normalize_timeseries_to_zero_at_date(
             self.data.start_dates,
             self.data.end_dates,
             self.data.changes,
             normalize_date=normalize_date,
         )
-        
+
         object_copy.data.changes = adjusted_changes
 
         return object_copy

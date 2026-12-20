@@ -940,7 +940,7 @@ def normalize_timeseries_to_zero_at_date(
 ) -> np.ndarray:
     """
     Normalizes a derivative timeseries so that the cumulative value at a specific date is zero.
-    
+
     This is useful for aligning timeseries from different datasets (e.g., GlaMBIE-1 and GlaMBIE-2)
     where you want them to start from the same baseline at a given year.
 

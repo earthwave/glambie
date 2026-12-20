@@ -21,12 +21,14 @@ from glambie.util.timeseries_helpers import (
 from glambie.util.timeseries_helpers import timeseries_as_months
 from glambie.util.timeseries_helpers import timeseries_is_monthly_grid
 from glambie.util.timeseries_helpers import get_average_trends_over_new_time_periods
+from glambie.util.timeseries_helpers import normalize_timeseries_to_zero_at_date
 from glambie.util.date_helpers import get_years
 from glambie.util.timeseries_combination_helpers import calibrate_timeseries_with_trends
 from glambie.util.timeseries_combination_helpers import combine_calibrated_timeseries
 from glambie.const import constants
 from glambie.const.density_uncertainty import get_density_uncertainty_over_survey_period
 from glambie.const.constants import ExtractTrendsMethod
+
 
 
 import numpy as np
@@ -1222,5 +1224,43 @@ class Timeseries:
             object_copy.data.end_dates = np.array(new_end_dates)
             object_copy.data.changes = np.array(new_changes)
             object_copy.data.errors = np.array(new_errors)
+
+        return object_copy
+
+    def normalize_to_zero_at_date(self, normalize_date: float) -> Timeseries:
+        """
+        Normalizes the cumulative timeseries to zero at a specific date.
+        
+        This is useful for aligning timeseries from different datasets where you want them
+        to start from the same baseline at a given year. For example, to align GlaMBIE-2 data
+        to start at 0 at year 2000 when GlaMBIE-1 begins.
+
+        Parameters
+        ----------
+        normalize_date : float
+            The date at which to set the cumulative value to zero (in decimal years, e.g., 2000.0)
+
+        Returns
+        -------
+        Timeseries
+            A copy of the Timeseries object with adjusted changes so that the cumulative
+            value at normalize_date equals zero.
+
+        Examples
+        --------
+        >>> # Normalize GlaMBIE-2 to have zero cumulative value at year 2000
+        >>> glambie2_normalized = glambie2_timeseries.normalize_to_zero_at_date(2000.0)
+        """
+
+        object_copy = self.copy()
+        
+        adjusted_changes = normalize_timeseries_to_zero_at_date(
+            self.data.start_dates,
+            self.data.end_dates,
+            self.data.changes,
+            normalize_date=normalize_date,
+        )
+        
+        object_copy.data.changes = adjusted_changes
 
         return object_copy

@@ -193,6 +193,31 @@ def test_as_cumulative_timeseries(example_timeseries_ingested):
     )
 
 
+def test_normalize_to_zero_at_date():
+    changes = np.array([1.0, 2.0, 3.0])
+    errors = np.array([0.1, 0.2, 0.3])
+    timeseries = Timeseries(
+        data=TimeseriesData(
+            start_dates=np.array([2000.0, 2001.0, 2002.0]),
+            end_dates=np.array([2001.0, 2002.0, 2003.0]),
+            changes=changes,
+            errors=errors,
+        ),
+        unit="Gt",
+        uncertainty_level=95,
+    )
+
+    normalized = timeseries.normalize_to_zero_at_date(2001.0)
+
+    assert normalized is not timeseries
+    np.testing.assert_array_equal(timeseries.data.changes, changes)
+    np.testing.assert_array_equal(normalized.data.errors, errors)
+    assert normalized.unit == timeseries.unit
+    assert normalized.uncertainty_level == timeseries.uncertainty_level
+    cumulative = normalized.data.as_cumulative_timeseries()
+    assert cumulative["changes"].iloc[1] == pytest.approx(0.0)
+
+
 def test_as_cumulative_timeseries_with_gaps(example_timeseries_ingested):
     example_timeseries_ingested.data.start_dates = [2010, 2011, 2013]
     example_timeseries_ingested.data.end_dates = [2011, 2012, 2014]

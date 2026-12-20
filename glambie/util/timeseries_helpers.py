@@ -930,3 +930,53 @@ def interpolate_change_per_day_to_fill_gaps(
     )
 
     return interpolated_dataframe
+
+
+def normalize_timeseries_to_zero_at_date(
+    start_dates: np.ndarray,
+    end_dates: np.ndarray,
+    changes: np.ndarray,
+    normalize_date: float,
+) -> np.ndarray:
+    """
+    Normalizes a derivative timeseries so that the cumulative value at a specific date is zero.
+    
+    This is useful for aligning timeseries from different datasets (e.g., GlaMBIE-1 and GlaMBIE-2)
+    where you want them to start from the same baseline at a given year.
+
+    Parameters
+    ----------
+    start_dates : np.ndarray
+        Start dates of each time period (in decimal years)
+    end_dates : np.ndarray
+        End dates of each time period (in decimal years)
+    changes : np.ndarray
+        Changes between start and end date for each period
+    normalize_date : float
+        The date at which to set the cumulative value to zero (in decimal years, e.g., 2000.0)
+
+    Returns
+    -------
+    np.ndarray
+        Adjusted changes array where the cumulative sum equals zero at normalize_date
+    """
+    # Calculate cumulative changes at each time step
+    cumulative_dates, cumulative_changes = derivative_to_cumulative(
+        start_dates, end_dates, changes, return_type="arrays"
+    )
+
+    # Find the cumulative value at or nearest to the normalize_date
+    # Find the index closest to normalize_date
+    idx_closest = np.argmin(np.abs(cumulative_dates - normalize_date))
+    normalization_offset = cumulative_changes[idx_closest]
+
+    # Adjust all changes by subtracting the normalization offset
+    # This shifts the entire cumulative curve so it's zero at the normalize_date
+    adjusted_changes = changes - normalization_offset / len(changes)
+
+    # Actually, we need a more precise approach - we need to adjust the first value
+    # such that the cumulative sum at normalize_date equals zero
+    adjusted_changes = changes.copy()
+    adjusted_changes[0] -= normalization_offset
+
+    return adjusted_changes

@@ -14,7 +14,6 @@ from glambie.util.timeseries_helpers import get_average_trends_over_new_time_per
 from glambie.util.timeseries_helpers import (
     get_slope_of_timeseries_with_linear_regression,
 )
-from glambie.util.timeseries_helpers import normalize_timeseries_to_zero_at_date
 from glambie.const.constants import ExtractTrendsMethod
 
 
@@ -255,18 +254,6 @@ def test_derivative_to_cumulative():
     pd.testing.assert_series_equal(
         df["changes"], pd.Series([0.0, 3.0, 4.0, 5.0], name="changes")
     )
-
-
-def test_normalize_timeseries_to_zero_at_date():
-    start_dates = np.array([2000.0, 2001.0, 2002.0])
-    end_dates = np.array([2001.0, 2002.0, 2003.0])
-    changes = np.array([1.0, 2.0, 3.0])
-
-    normalized_changes = normalize_timeseries_to_zero_at_date(
-        start_dates, end_dates, changes, normalize_date=2001.0
-    )
-
-    np.testing.assert_array_equal(normalized_changes, np.array([0.0, 2.0, 3.0]))
 
 
 def test_derivative_to_cumulative_errors():

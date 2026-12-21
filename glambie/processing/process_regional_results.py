@@ -100,7 +100,7 @@ def run_one_region(
         glambie_run_config.rgi_area_version,
     )
 
-    annual_backup_dataset = _prepare_consensus_variability_for_one_region(
+    annual_backup_dataset = _prepare_combined_variability_for_one_region(
         glambie_run_config=glambie_run_config,
         region_config=region_config,
         data_catalogue=data_catalogue,
@@ -194,7 +194,7 @@ def run_one_region(
     return result_catalogue
 
 
-def _prepare_consensus_variability_for_one_region(
+def _prepare_combined_variability_for_one_region(
     glambie_run_config: GlambieRunConfig,
     region_config: RegionRunConfig,
     data_catalogue: DataCatalogue,
@@ -205,7 +205,7 @@ def _prepare_consensus_variability_for_one_region(
     min_max_time_window: Tuple[float, float],
 ) -> Timeseries:
     """
-    Prepares a consensus varibility dataset for a region, which can be used as an annual backup dataset
+    Prepares a combined varibility dataset for a region, which can be used as an annual backup dataset
     in case there is no annual data within a data group
 
     Parameters
@@ -238,7 +238,7 @@ def _prepare_consensus_variability_for_one_region(
     """
 
     log.info(
-        "Starting to process consensus variability for region=%s",
+        "Starting to process combined variability for region=%s",
         region_config.region_name,
     )
 
@@ -286,27 +286,27 @@ def _prepare_consensus_variability_for_one_region(
     result_catalogue = DataCatalogue.from_list(
         result_datasets, base_path=data_catalogue.base_path
     )
-    consensus_annual = combine_within_one_region(
+    combined_annual = combine_within_one_region(
         result_catalogue, output_path_handler=None
     )
 
-    # now deal with cases where the consensus does not cover all of the desired period
+    # now deal with cases where the combination does not cover all of the desired period
     # we will fall back on a backup dataset
     backup_dataset = backup_dataset.convert_timeseries_to_annual_trends(
         year_type=year_type
     )
-    consensus_annual_full_ext = extend_annual_timeseries_if_shorter_than_time_window(
-        annual_timeseries=consensus_annual,
+    combined_annual_full_ext = extend_annual_timeseries_if_shorter_than_time_window(
+        annual_timeseries=combined_annual,
         timeseries_for_extension=backup_dataset,
         desired_time_window=min_max_time_window,
     )
 
-    # now we set all uncertainties to 0 so that they are not doublecounted when combined with the consensus
-    consensus_annual_full_ext.data.errors = np.zeros(
-        len(consensus_annual_full_ext.data.errors)
+    # now we set all uncertainties to 0 so that they are not double-counted when combined
+    combined_annual_full_ext.data.errors = np.zeros(
+        len(combined_annual_full_ext.data.errors)
     )
 
-    return consensus_annual_full_ext
+    return combined_annual_full_ext
 
 
 def combine_within_one_region(
@@ -325,19 +325,19 @@ def combine_within_one_region(
     Returns
     -------
     Timeseries
-        Combined/consensus timeseries
+        Combined timeseries
     """
     # combine
     combined_ts, _ = catalogue_data_group_results.average_timeseries_in_catalogue(
         remove_trend=True,
         add_trend_after_averaging=True,
-        out_data_group=GLAMBIE_DATA_GROUPS["consensus"],
+        out_data_group=GLAMBIE_DATA_GROUPS["combination"],
     )
     if output_path_handler is not None:
         output_path = output_path_handler.get_plot_output_file_path(
             region=combined_ts.region,
-            data_group=GLAMBIE_DATA_GROUPS["consensus"],
-            plot_file_name="1_consensus_sources_mwe.png",
+            data_group=GLAMBIE_DATA_GROUPS["combination"],
+            plot_file_name="1_combination_of_sources_mwe.png",
         )
         output_path_unc = output_path.replace("mwe", "mwe_unc")
 
@@ -357,8 +357,8 @@ def combine_within_one_region(
         combined_ts.save_data_as_csv(
             output_path_handler.get_csv_output_file_path(
                 region=combined_ts.region,
-                data_group=GLAMBIE_DATA_GROUPS["consensus"],
-                csv_file_name=f"consensus_hydrological_year_mwe_{combined_ts.region.name}.csv",
+                data_group=GLAMBIE_DATA_GROUPS["combination"],
+                csv_file_name=f"combination_hydrological_year_mwe_{combined_ts.region.name}.csv",
             )
         )
     return combined_ts
@@ -378,7 +378,7 @@ def convert_and_save_one_region_to_gigatonnes(
     catalogue_data_group_results : DataCatalogue
         input catalogue of results per data group, to be converted to Gigatonnes
     combined_region_timeseries : Timeseries
-        input time series of regional consensus from different sources, to be converted to Gigatonnes
+        input time series of regional combination from different sources, to be converted to Gigatonnes
     output_path_handler : OutputPathHandler
         object to handle output path. If set to None, no plots / other data will be saved
     rgi_area_version : int
@@ -407,8 +407,8 @@ def convert_and_save_one_region_to_gigatonnes(
     if output_path_handler is not None:
         output_path = output_path_handler.get_plot_output_file_path(
             region=combined_region_timeseries_gt.region,
-            data_group=GLAMBIE_DATA_GROUPS["consensus"],
-            plot_file_name="2_consensus_sources_gt.png",
+            data_group=GLAMBIE_DATA_GROUPS["combination"],
+            plot_file_name="2_combination_of_sources_gt.png",
         )
         output_path_unc = output_path.replace("gt", "gt_unc")
 
@@ -428,8 +428,8 @@ def convert_and_save_one_region_to_gigatonnes(
         combined_region_timeseries_gt.save_data_as_csv(
             output_path_handler.get_csv_output_file_path(
                 region=combined_region_timeseries_gt.region,
-                data_group=GLAMBIE_DATA_GROUPS["consensus"],
-                csv_file_name=f"consensus_hydrological_year_gt_{combined_region_timeseries_gt.region.name}.csv",
+                data_group=GLAMBIE_DATA_GROUPS["combination"],
+                csv_file_name=f"combination_hydrological_year_gt_{combined_region_timeseries_gt.region.name}.csv",
             )
         )
 

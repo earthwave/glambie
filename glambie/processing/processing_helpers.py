@@ -108,14 +108,14 @@ def filter_catalogue_with_config_settings(
             if d.data_group != GLAMBIE_DATA_GROUPS["glaciological"]
         ]
 
-    # 4 add additional combined datasets stated in configs to data group
-    additional_annual_datasets = get_additional_combined_datasets(
+    # 4 add additional hybrid datasets stated in configs to data group
+    additional_annual_datasets = get_additional_hybrid_datasets(
         data_catalogue=data_catalogue_original,
         data_group=data_group,
         region_config=region_config,
         type_of_information="annual",
     )
-    additional_trend_datasets = get_additional_combined_datasets(
+    additional_trend_datasets = get_additional_hybrid_datasets(
         data_catalogue=data_catalogue_original,
         data_group=data_group,
         region_config=region_config,
@@ -149,14 +149,14 @@ def filter_catalogue_with_config_settings(
     return data_catalogue_annual, data_catalogue_trend
 
 
-def get_additional_combined_datasets(
+def get_additional_hybrid_datasets(
     data_catalogue: DataCatalogue,
     data_group: GlambieDataGroup,
     region_config: RegionRunConfig,
     type_of_information: str,
 ) -> list[Timeseries]:
     """
-    Returns a list of combined datasets to be added to a data group using the run config
+    Returns a list of hybrid datasets to be added to a data group using the run config
 
     Parameters
     ----------
@@ -172,22 +172,22 @@ def get_additional_combined_datasets(
     Returns
     -------
     list[Timeseries]
-        a list of Timeseries of the data source 'combined' which have been identified
+        a list of Timeseries of the data source 'hybrid' which have been identified
     """
     additional_datasets = []
     if (
-        "include_combined_{}_datasets".format(type_of_information)
+        "include_hybrid_{}_datasets".format(type_of_information)
         in region_config.region_run_settings[data_group.name]
     ):
-        include_combined_datasets = region_config.region_run_settings[
+        include_hybrid_datasets = region_config.region_run_settings[
             data_group.name
-        ].get("include_combined_{}_datasets".format(type_of_information), [])
-        include_combined_datasets = [
-            x for x in include_combined_datasets if x is not None
+        ].get("include_hybrid_{}_datasets".format(type_of_information), [])
+        include_hybrid_datasets = [
+            x for x in include_hybrid_datasets if x is not None
         ]
-        for ds in include_combined_datasets:
+        for ds in include_hybrid_datasets:
             catalogue_filtered = data_catalogue.get_filtered_catalogue(
-                data_group="combined",
+                data_group="hybrid",
                 region_name=region_config.region_name,
                 user_group=ds,
             )
@@ -195,7 +195,7 @@ def get_additional_combined_datasets(
                 additional_datasets.append(catalogue_filtered.datasets[0])
             else:
                 log.info(
-                    "Cannot find and add the following combined dataset to %s datasets: %s",
+                    "Cannot find and add the following hybrid dataset to %s datasets: %s",
                     type_of_information,
                     ds,
                 )

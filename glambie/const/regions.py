@@ -315,6 +315,19 @@ REGIONS = {
         area_change_reference_year=1991,
         glaciological_year_start=0.25,
     ),
+    "high_mountain_asia": RGIRegion(
+        rgi_id=20,
+        name="high_mountain_asia",
+        long_name="High Mountain Asia",
+        short_name="HMA",
+        rgi5_area=97605,
+        rgi6_area=97605,
+        rgi7_area=99468,
+        area_uncertainty_percentage=0.05,
+        area_change=-0.34,
+        area_change_reference_year=2001,
+        glaciological_year_start=0.75,
+    ),
 }
 
 REGIONS_BY_ID = {r.rgi_id: r for r in REGIONS.values()}

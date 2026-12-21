@@ -4,8 +4,8 @@ region_name: low_latitudes
 year_type: glaciological # glaciological or calendar
 
 seasonal_correction_dataset:
-  user_group: ETHZ extended
-  data_group: combined
+  user_group: ETHZ_ext_updated
+  data_group: hybrid
 
 region_run_settings:
   altimetry:
@@ -13,26 +13,30 @@ region_run_settings:
     - Ke CQ et al from NJU
     - Menounos et al
     - Wang_ICESat
-    include_combined_annual_datasets:
-    - Gardner et al
-    include_combined_trend_datasets:
+    - JakobGourmelen_alt
+    - CryoTEMPO-EOLIS
+    - Wang et al
+    exclude_trend_datasets :
+    - Wang_ICESat
+    include_hybrid_annual_datasets:
+    - 
+    include_hybrid_trend_datasets:
     - 
   gravimetry:
     exclude_annual_datasets :
     - Jacob-et-al_grav
     exclude_trend_datasets :
     - 
-    include_combined_trend_datasets:
+    include_hybrid_trend_datasets:
     - 
   demdiff_and_glaciological :
     exclude_annual_datasets : # glaciological datasets
     - 
     exclude_trend_datasets : # demdiff datasets
     - 
-    include_combined_annual_datasets:
+    include_hybrid_annual_datasets:
     - WGMS-DUS_combined
-    - ETHZ
-    include_combined_trend_datasets:
+    - ETHZ_updated
+    include_hybrid_trend_datasets:
     - WGMS-DUS_combined
-    - ETHZ
-    - Gardner et al
+    - ETHZ_updated

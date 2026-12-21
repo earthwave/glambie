@@ -169,9 +169,19 @@ class TimeseriesData:
         data_columns.update({col: getattr(self, col) for col in conditional_cols if getattr(self, col) is not None})
         return pd.DataFrame(data_columns)
 
-    def as_cumulative_timeseries(self) -> pd.DataFrame:
+    def as_cumulative_timeseries(
+        self, zero_at_date: float | None = None
+    ) -> pd.DataFrame:
         """
         Calculates the cumulative timeseries
+
+        Parameters
+        ----------
+        zero_at_date : float | None, optional
+            Target date for a zero cumulative value. The value is set to zero
+            at the nearest available date, so it is approximate if the target
+            falls between samples. If None, the series starts at zero at its
+            first date.
 
         Returns
         -------
@@ -198,6 +208,14 @@ class TimeseriesData:
         df_cumulative = pd.DataFrame(
             {"dates": dates, "changes": changes, "errors": errors}
         )
+        if zero_at_date is not None:
+            valid_rows = df_cumulative["changes"].notna()
+            nearest_index = (
+                df_cumulative.loc[valid_rows, "dates"] - zero_at_date
+            ).abs().idxmin()
+            normalisation_offset = df_cumulative.loc[nearest_index, "changes"]
+            df_cumulative["changes"] -= normalisation_offset
+
         return df_cumulative
 
     def is_cumulative_valid(self):
@@ -440,7 +458,6 @@ class Timeseries:
         object_copy = self.copy()
         if self.uncertainty_level == target_uncertainty_level:
             return object_copy
-
         conversion_factor = 1.96 if target_uncertainty_level == 95 else 1 / 1.96
         object_copy.data.errors = np.array(object_copy.data.errors * conversion_factor)
         object_copy.uncertainty_level = target_uncertainty_level

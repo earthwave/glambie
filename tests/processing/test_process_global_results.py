@@ -31,7 +31,7 @@ def example_catalogue():
     ts1 = Timeseries(
         rgi_version=6,
         unit="mwe",
-        data_group=GLAMBIE_DATA_GROUPS["consensus"],
+        data_group=GLAMBIE_DATA_GROUPS["combination"],
         data=data1,
         region=REGIONS["iceland"],
         uncertainty_level=95,
@@ -50,7 +50,7 @@ def example_catalogue():
     ts2 = Timeseries(
         rgi_version=6,
         unit="mwe",
-        data_group=GLAMBIE_DATA_GROUPS["consensus"],
+        data_group=GLAMBIE_DATA_GROUPS["combination"],
         data=data2,
         region=REGIONS["svalbard"],
         uncertainty_level=95,
@@ -161,8 +161,8 @@ def test_run_global_results_saves_csv2(tmp_path, example_catalogue):
             expected_paths.append(
                 output_path_handler.get_csv_output_file_path(
                     region=result.region,
-                    data_group=GLAMBIE_DATA_GROUPS["consensus"],
-                    csv_file_name=f"consensus_calendar_year_{result.unit.lower()}_{result.region.name}.csv",
+                    data_group=GLAMBIE_DATA_GROUPS["combination"],
+                    csv_file_name=f"combination_calendar_year_{result.unit.lower()}_{result.region.name}.csv",
                 )
             )
         for expected_path in expected_paths:

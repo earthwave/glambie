@@ -92,6 +92,8 @@ class DataCatalogue:
                 data_group=GLAMBIE_DATA_GROUPS[
                     metadata["observational_source"].replace(
                         "dem_differencing", "demdiff"
+                    ).replace(
+                        "combined", "hybrid"
                     )
                 ],
                 data_filepath=glambie_bucket_uri,
@@ -387,8 +389,8 @@ class DataCatalogue:
         self,
         remove_trend: bool = True,
         add_trend_after_averaging: bool = False,
-        out_data_group: GlambieDataGroup = GLAMBIE_DATA_GROUPS["consensus"],
-        out_user_group: str = "consensus",
+        out_data_group: GlambieDataGroup = GLAMBIE_DATA_GROUPS["combination"],
+        out_user_group: str = "combination",
     ) -> Tuple[Timeseries, DataCatalogue]:
         """
         Calculates a simple average of all timeseries within the catalogue, with the option to remove trends
@@ -404,10 +406,10 @@ class DataCatalogue:
             by default False
         out_data_group : GlambieDataGroup, optional
             data group to be assigned to combined output Timeseries metadata
-            by default GLAMBIE_DATA_GROUPS["consensus"]
+            by default GLAMBIE_DATA_GROUPS["combination"]
         out_user_group : str, optional
             user group to be assigned to combined output Timeseries metadata
-            by default 'consensus'
+            by default 'combination'
 
 
         Returns

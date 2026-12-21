@@ -83,7 +83,7 @@ def example_catalogue_2():
                     "filename": "xx.csv",
                     "region": "svalbard",
                     "user_group": "hello_kitty",
-                    "data_group": "combined",
+                    "data_group": "hybrid",
                     "unit": "mwe",
                 },
             ],
@@ -107,7 +107,7 @@ def example_catalogue_filled():
         rgi_version=6,
         unit="mwe",
         user_group="a",
-        data_group=GLAMBIE_DATA_GROUPS["consensus"],
+        data_group=GLAMBIE_DATA_GROUPS["combination"],
         data=data1,
         region=REGIONS["iceland"],
     )
@@ -125,7 +125,7 @@ def example_catalogue_filled():
         rgi_version=6,
         unit="mwe",
         user_group="b",
-        data_group=GLAMBIE_DATA_GROUPS["consensus"],
+        data_group=GLAMBIE_DATA_GROUPS["combination"],
         data=data2,
         region=REGIONS["svalbard"],
     )
@@ -187,15 +187,15 @@ def test_filter_catalogue_with_config_settings_demdiff_and_glaciological(
     assert any(d.user_group == "sloths" for d in datasets_trend.datasets)
 
 
-def test_filter_catalogue_with_config_settings_with_added_combined_dataset_to_annual(
+def test_filter_catalogue_with_config_settings_with_added_hybrid_dataset_to_annual(
     example_catalogue_2, glambie_config
 ):
     data_group = GLAMBIE_DATA_GROUPS["demdiff_and_glaciological"]
     data_catalogue = example_catalogue_2
     region_config = glambie_config.regions[1]
-    # include a combined dataset
+    # include a hybrid dataset
     region_config.region_run_settings[data_group.name][
-        "include_combined_annual_datasets"
+        "include_hybrid_annual_datasets"
     ] = ["hello_kitty"]
 
     datasets_annual, datasets_trend = filter_catalogue_with_config_settings(
@@ -204,7 +204,7 @@ def test_filter_catalogue_with_config_settings_with_added_combined_dataset_to_an
         data_catalogue=data_catalogue,
     )
 
-    # length of annual datasets should be 2, with the combined added
+    # length of annual datasets should be 2, with the hybrid added
     assert len(datasets_annual.datasets) == 2
     # hello_kitty should have been added to annual datasets; with an asterix added
     assert any(d.user_group == "hello_kitty_#" for d in datasets_annual.datasets)
@@ -216,7 +216,7 @@ def test_filter_catalogue_with_config_settings_with_added_combined_dataset_to_an
     assert not any(d.user_group == "hello_kitty_#" for d in datasets_trend.datasets)
 
 
-def test_filter_catalogue_with_config_settings_with_added_combined_dataset_to_trends(
+def test_filter_catalogue_with_config_settings_with_added_hybrid_dataset_to_trends(
     example_catalogue_2, glambie_config
 ):
     data_group = GLAMBIE_DATA_GROUPS["demdiff_and_glaciological"]
@@ -224,7 +224,7 @@ def test_filter_catalogue_with_config_settings_with_added_combined_dataset_to_tr
     region_config = glambie_config.regions[1]
     # include a combined dataset
     region_config.region_run_settings[data_group.name][
-        "include_combined_trend_datasets"
+        "include_hybrid_trend_datasets"
     ] = ["hello_kitty"]
 
     datasets_annual, datasets_trend = filter_catalogue_with_config_settings(

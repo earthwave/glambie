@@ -1,5 +1,5 @@
 import sys
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from glambie.entrypoint import main
 
@@ -7,7 +7,9 @@ from glambie.entrypoint import main
 @patch.object(
     sys, "argv", ["glambie", "tests/test_data/configs/test_config_empty.yaml", "-q"]
 )
-def test_main(capsys):
+@patch("glambie.entrypoint.run_glambie_assessment")
+def test_main(mock_run_assessment: MagicMock, capsys):
     main()
     stdout = str(capsys.readouterr())
     assert "GlaMBIE" in stdout
+    mock_run_assessment.assert_called_once()

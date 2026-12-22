@@ -8,16 +8,8 @@ on:
       - main  # all branches except main (and implicitly not tags)
 
 jobs:
-  build_container_if_needed:
-    uses: ./.github/workflows/generic_build_container_if_needed.yml
-    with:
-      package_name: glambie
-    secrets: inherit
-
   test:
-    needs: build_container_if_needed  
     uses: ./.github/workflows/generic_test.yml
     with:
       package_name: glambie
       notebooks_allowed: true
-    secrets: inherit

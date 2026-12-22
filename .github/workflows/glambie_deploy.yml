@@ -8,15 +8,6 @@ on:
       - main  # only on main (and implicitly not tags)
 
 jobs:
-  build_container_if_needed:
-    uses: ./.github/workflows/generic_build_container_if_needed.yml
-    with:
-      package_name: glambie
-    secrets: inherit
-
   deploy:
-    needs: build_container_if_needed
     uses: ./.github/workflows/generic_deploy.yml
-    with:
-      package_name: glambie
     secrets: inherit

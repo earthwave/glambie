@@ -1,125 +1,144 @@
-# A reuseable generic pipeline for testing an Earthwave Python package
+# A reusable generic pipeline for testing an Earthwave Python package.
 name: generic_test
 
 on:
   workflow_call:
     inputs:
       package_name:
-        description: 'The name of the package to build.'
+        description: "The name of the package to test."
         required: true
-        type: string    
+        type: string
       notebooks_allowed:
-        description: 'Whether or not Jupyter notebooks are permitted in the package.'
+        description: "Whether Jupyter notebooks are permitted in the package."
         default: false
         required: false
         type: boolean
       home_directories_allowed:
-        description: 'Whether or not hardcoded home directories are permitted in the package.'
+        description: "Whether hardcoded home directories are permitted in the package."
         default: false
         required: false
         type: boolean
       file_size_limit_mb:
-        description: 'The CI chain will fail if there are any files present larger than this size in MB.'
-        default: 15  # when malardpy was refactored, the largest file present in the output was 12.5 MB in size
+        description: "Fail if any file exceeds this size in MB."
+        default: 15
         required: false
         type: number
 
 jobs:
-  generate_container_name:
-    # work out which container to use for the remainder of the pipeline, based on the package and branch name
+  basic_checks:
+    name: Basic checks
     runs-on: self-hosted
     container:
-      image: ubuntu:22.04
+      image: python:3.11-slim
     defaults:
       run:
-        shell: bash -leo pipefail {0}    
+        shell: bash -eo pipefail {0}
     steps:
-      - uses: actions/checkout@v3    
+      - uses: actions/checkout@v7
 
-      - id: specify
-        run: |
-          echo "image_name=europe-west1-docker.pkg.dev/glambie/dr/${{ inputs.package_name }}_$(echo "$GITHUB_REF_NAME" | awk '{print tolower($0)}')" >> $GITHUB_OUTPUT
-    outputs:
-      image_name: ${{ steps.specify.outputs.image_name }}
-
-  lint:
-    needs: generate_container_name
-    runs-on: self-hosted
-    container:
-      image: ${{ needs.generate_container_name.outputs.image_name }}
-      credentials:
-        username: _json_key
-        password: ${{ secrets.GLAMBIE_GCP_CREDENTIALS }}
-    defaults:
-      run:
-        shell: bash -leo pipefail {0}
-    steps:
-      - uses: actions/checkout@v3
-
-      - name: enforce no jupyter notebooks allowed
+      - name: Enforce notebook policy
         if: ${{ ! inputs.notebooks_allowed }}
-        run: |
-          [[ ! $(find . -type f -name *.ipynb | grep .) ]]
+        run: test -z "$(find . -type f -name '*.ipynb' -print -quit)"
 
-      - name: enforce max noqa statement count
-        # an additional check against those trying to dodge the linter
-        run : |
-          test $(grep -r . -e "noqa:" | wc -l) -le 100
+      - name: Enforce max noqa statement count
+        run: test "$(grep -r --exclude-dir=.git -e 'noqa:' . | wc -l)" -le 100
 
-      - name: enforce no hard-coded home directories
+      - name: Enforce no hardcoded home directories
         if: ${{ ! inputs.home_directories_allowed }}
         run: |
-          [[ ! $(grep -r -e "/home/" --include=\*.py --include=\*.ipynb .) ]]
+          if matches=$(grep -r -l -e '/home/' --include='*.py' --include='*.ipynb' .); then
+            echo "Found hardcoded home directories in: $matches" >&2
+            exit 1
+          else
+            grep_status=$?
+            if [[ "$grep_status" -ne 1 ]]; then
+              exit "$grep_status"
+            fi
+          fi
 
-      - name: enforce no large files
+      - name: Enforce max file size
         run: |
-          [[ $(find . -printf '%s %p\n'| grep -v .git | sort -nr | head -1 | awk '{print $1}') -le ${{ inputs.file_size_limit_mb }}*1024*1024 ]]
+          max_bytes=$((${{ inputs.file_size_limit_mb }} * 1024 * 1024))
+          largest_file=$(find . -type f ! -path './.git/*' -printf '%s\n' | sort -nr | head -n 1)
+          test "$largest_file" -le "$max_bytes"
 
-      - name: linting
-        run: |
-          conda activate test_env
-          flake8
-
-  build_test:
-    needs: generate_container_name
+  lint:
+    name: Lint
     runs-on: self-hosted
     container:
-      image: ${{ needs.generate_container_name.outputs.image_name }}
-      credentials:
-        username: _json_key
-        password: ${{ secrets.GLAMBIE_GCP_CREDENTIALS }}
+      image: ghcr.io/astral-sh/uv:debian
     defaults:
       run:
-        shell: bash -leo pipefail {0}
+        shell: bash -eo pipefail {0}
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v7
 
-      - name: Check module can be built
-        # define_new_version_number.py generates full_version.txt which is used to define the version in setup.py
+      - name: Set up Python
         run: |
-          conda activate test_env
-          python .github/scripts/define_new_version_number.py
-          python setup.py sdist bdist_wheel
+          uv python install
+          python_dir=$(uv python find)
+          lib_dir="$(dirname "$python_dir")/../lib"
+          echo "LD_LIBRARY_PATH=$lib_dir:$LD_LIBRARY_PATH" >> "$GITHUB_ENV"
+          echo "PATH=$HOME/.local/bin:$PATH" >> "$GITHUB_ENV"
 
-  unit_test:
-    needs: [generate_container_name, lint, build_test]
+      - name: Install the project
+        run: uv sync --locked --dev
+
+      - name: Run Flake8
+        run: uv run --locked flake8 glambie tests .github/scripts
+
+  build:
+    name: Build distributions
     runs-on: self-hosted
     container:
-      image: ${{ needs.generate_container_name.outputs.image_name }}
-      credentials:
-        username: _json_key
-        password: ${{ secrets.GLAMBIE_GCP_CREDENTIALS }}
-      # Allow access to the GPUs on Greenie and Bluey
+      image: ghcr.io/astral-sh/uv:debian
+    defaults:
+      run:
+        shell: bash -eo pipefail {0}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python
+        run: |
+          uv python install
+          python_dir=$(uv python find)
+          lib_dir="$(dirname "$python_dir")/../lib"
+          echo "LD_LIBRARY_PATH=$lib_dir:$LD_LIBRARY_PATH" >> "$GITHUB_ENV"
+          echo "PATH=$HOME/.local/bin:$PATH" >> "$GITHUB_ENV"
+
+      - name: Install the project
+        run: uv sync --locked --dev
+
+      - name: Build and check distributions
+        run: |
+          uv build --sdist --wheel --out-dir dist
+          uv run --locked twine check dist/*
+
+  unit_test:
+    name: Unit tests
+    needs: [basic_checks, lint, build]
+    runs-on: self-hosted
+    container:
+      image: ghcr.io/astral-sh/uv:debian
       options: --gpus all
     defaults:
       run:
-        shell: bash -leo pipefail {0}
+        shell: bash -eo pipefail {0}
+    env:
+      CI: "true"
     steps:
-      - uses: actions/checkout@v3
-      
-      - name: unit tests
+      - uses: actions/checkout@v7
+
+      - name: Set up Python
         run: |
-          conda activate test_env
-          python setup.py develop
-          pytest
-  
+          uv python install
+          python_dir=$(uv python find)
+          lib_dir="$(dirname "$python_dir")/../lib"
+          echo "LD_LIBRARY_PATH=$lib_dir:$LD_LIBRARY_PATH" >> "$GITHUB_ENV"
+          echo "PATH=$HOME/.local/bin:$PATH" >> "$GITHUB_ENV"
+
+      - name: Install the project
+        run: uv sync --locked --dev
+
+      - name: Run unit tests
+        run: uv run --locked pytest

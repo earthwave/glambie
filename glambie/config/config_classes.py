@@ -1,44 +1,41 @@
-"""
-Configuration control dataclasses for GlaMBIE.
-"""
+"""Configuration control dataclasses for GlaMBIE."""
 
-from dataclasses import MISSING, dataclass
-from typing import Literal
-import yaml
+from __future__ import annotations
+
 import logging
 from abc import ABC, abstractmethod
-from glambie.const.constants import (
-    ExtractTrendsMethod,
-    YearType,
-    SeasonalCorrectionMethod,
-)
+from dataclasses import MISSING, dataclass
+from enum import Enum
+from pathlib import Path
+from typing import Any, Literal, Self
+
+import yaml
+
 from glambie.config.yaml_helpers import (
-    region_run_config_class_representer,
-    year_type_class_representer,
     enum_class_representer,
     glambie_data_group_representer,
     glambie_run_config_representer,
+    region_run_config_class_representer,
+    year_type_class_representer,
+)
+from glambie.const.constants import (
+    ExtractTrendsMethod,
+    SeasonalCorrectionMethod,
+    YearType,
 )
 from glambie.const.data_groups import GLAMBIE_DATA_GROUPS, GlambieDataGroup
-import os
-from enum import Enum
-
 
 log = logging.getLogger(__name__)
 
 
 class Config(ABC):
-    """
-    Abstract base class for configuration classes
-    """
+    """Abstract base class for configuration classes."""
 
     @classmethod
-    def _validate_dict(cls, config_dict):
+    def _validate_dict(cls: type[Config], config_dict: dict[str, Any]) -> None:
         config_dict_key_set = set(config_dict.keys())
         # All dataclass fields that may appear in input dictionaries.
-        reference_dict_key_set = {
-            k for k, v in cls.__dataclass_fields__.items() if v.init
-        }
+        reference_dict_key_set = {k for k, v in cls.__dataclass_fields__.items() if v.init}
         # Only fields without defaults are mandatory; fields with defaults are optional.
         required_dict_key_set = {
             k
@@ -50,9 +47,7 @@ class Config(ABC):
         # Missing optional fields are allowed; only enforce truly required keys.
         missing_keys = sorted(required_dict_key_set - config_dict_key_set)
         if unexpected_keys or missing_keys:
-            error_msg = (
-                f"The config dictionary is not in the correct format for {cls}. "
-            )
+            error_msg = f"The config dictionary is not in the correct format for {cls}. "
             if unexpected_keys:
                 error_msg += f"The config dictionary contains the following unexpected keys: {unexpected_keys}. "
             if missing_keys:
@@ -61,20 +56,60 @@ class Config(ABC):
             raise KeyError(error_msg)
 
     @classmethod
-    def from_yaml(cls, yaml_abspath):
+    def from_yaml(cls: type[Self], yaml_abspath: str | Path) -> Self:
+        """Load a configuration from a YAML file.
+
+        Parameters
+        ----------
+        yaml_abspath : str | Path
+            Path to the YAML file.
+
+        Returns
+        -------
+        Self
+            The configuration instance.
+        """
         # validate we get expected values
-        with open(yaml_abspath, "r") as fh:
+        with Path(yaml_abspath).open(encoding="utf-8") as fh:
             config_dict = yaml.safe_load(fh)
             return cls.from_params(**config_dict)
 
     @classmethod
     @abstractmethod
-    def from_params(cls, **_kwargs):
-        pass
+    def from_params(cls: type[Self], **_kwargs: object) -> Self:
+        """Create a configuration from parsed values.
+
+        Parameters
+        ----------
+        **_kwargs : object
+            Configuration values.
+
+        Returns
+        -------
+        Self
+            The configuration instance.
+        """
+        ...
 
 
 @dataclass
 class RegionRunConfig(Config):
+    """Configuration for processing an individual region.
+
+    Attributes
+    ----------
+    region_name : str
+        Name of the configured region.
+    year_type : YearType
+        Calendar convention used for the region.
+    seasonal_correction_dataset : list
+        Datasets used for seasonal correction.
+    region_run_settings : list
+        Processing settings for the region.
+    disable_data_groups : list[GlambieDataGroup] | None
+        Data groups to exclude for this region.
+    """
+
     region_name: str
     year_type: YearType
     seasonal_correction_dataset: list
@@ -82,7 +117,19 @@ class RegionRunConfig(Config):
     disable_data_groups: list[GlambieDataGroup] | None = None
 
     @classmethod
-    def from_params(cls, **config):
+    def from_params(cls: type[Self], **config: object) -> Self:
+        """Create a region configuration from parsed values.
+
+        Parameters
+        ----------
+        **config : object
+            Configuration values.
+
+        Returns
+        -------
+        Self
+            The region configuration.
+        """
         # validate we get expected values
         cls._validate_dict(config)
         config_obj = cls(**config)
@@ -90,15 +137,15 @@ class RegionRunConfig(Config):
         config_obj._init_disable_data_groups()
         return config_obj
 
-    def _init_year_type(self):
+    def _init_year_type(self) -> None:
         if not isinstance(self.year_type, YearType):
             self.year_type = YearType(self.year_type)
 
-    def _init_disable_data_groups(self):
+    def _init_disable_data_groups(self) -> None:
         if self.disable_data_groups is None:
             return
 
-        new_datagroup_list = []
+        new_datagroup_list: list[GlambieDataGroup] = []
         for group in self.disable_data_groups:
             if isinstance(group, GlambieDataGroup):
                 new_datagroup_list.append(group)
@@ -106,7 +153,15 @@ class RegionRunConfig(Config):
                 new_datagroup_list.append(GLAMBIE_DATA_GROUPS[group])
         self.disable_data_groups = new_datagroup_list
 
-    def save_to_yaml(self, out_path):
+    def save_to_yaml(self, out_path: str | Path) -> None:
+        """Write this region configuration to a YAML file.
+
+        Parameters
+        ----------
+        out_path : str | Path
+            Destination for the YAML file.
+        """
+
         class _RegionConfigDumper(yaml.SafeDumper):
             pass
 
@@ -115,12 +170,40 @@ class RegionRunConfig(Config):
         _RegionConfigDumper.add_representer(YearType, year_type_class_representer)
         _RegionConfigDumper.add_multi_representer(Enum, enum_class_representer)
 
-        with open(out_path, "w") as outfile:
+        with Path(out_path).open("w", encoding="utf-8") as outfile:
             yaml.dump(self, outfile, Dumper=_RegionConfigDumper, default_flow_style=False, sort_keys=False)
 
 
 @dataclass
 class GlambieRunConfig(Config):
+    """Configuration for a complete GlaMBIE processing run.
+
+    Attributes
+    ----------
+    glambie_version : Literal[1, 2]
+        Version of the GlaMBIE processing configuration.
+    config_folder : str
+        Folder name suffix for versioned region configurations.
+    result_base_path : str
+        Base path for processing results.
+    region_config_base_path : str
+        Base path for region configuration files.
+    datagroups_to_calculate : list[GlambieDataGroup]
+        Data groups to include in the run.
+    regions : list[RegionRunConfig]
+        Region configurations for the run.
+    start_year : float
+        First year included in the run.
+    end_year : float
+        Last year included in the run.
+    rgi_area_version : int
+        RGI area version to use.
+    method_to_extract_trends : str
+        Method used to extract trends.
+    seasonal_correction_method : str
+        Method used for seasonal correction.
+    """
+
     glambie_version: Literal[1, 2]
     config_folder: str
     result_base_path: str
@@ -134,7 +217,19 @@ class GlambieRunConfig(Config):
     seasonal_correction_method: str
 
     @classmethod
-    def from_params(cls: type[Config], **config_obj):
+    def from_params(cls: type[Self], **config_obj: object) -> Self:
+        """Create a run configuration from parsed values.
+
+        Parameters
+        ----------
+        **config_obj : object
+            Configuration values.
+
+        Returns
+        -------
+        Self
+            The run configuration.
+        """
         # validate we get expected values
         cls._validate_dict(config_obj)
         config_obj = cls(**config_obj)
@@ -144,8 +239,8 @@ class GlambieRunConfig(Config):
         config_obj._init_glambie_region_run_settings()
         return config_obj
 
-    def _init_datagroups(self):
-        new_datagroup_list = []
+    def _init_datagroups(self) -> None:
+        new_datagroup_list: list[GlambieDataGroup] = []
         for group in self.datagroups_to_calculate:  # in case already initiated
             if isinstance(group, GlambieDataGroup):
                 new_datagroup_list.append(group)
@@ -153,31 +248,25 @@ class GlambieRunConfig(Config):
                 new_datagroup_list.append(GLAMBIE_DATA_GROUPS[group])
         self.datagroups_to_calculate = new_datagroup_list
 
-    def _init_method_to_extract_trends(self):
+    def _init_method_to_extract_trends(self) -> None:
         if not isinstance(self.method_to_extract_trends, ExtractTrendsMethod):
-            self.method_to_extract_trends = ExtractTrendsMethod(
-                self.method_to_extract_trends
-            )
+            self.method_to_extract_trends = ExtractTrendsMethod(self.method_to_extract_trends)
 
-    def _init_seasonal_correction_method(self):
+    def _init_seasonal_correction_method(self) -> None:
         if not isinstance(self.seasonal_correction_method, SeasonalCorrectionMethod):
-            self.seasonal_correction_method = SeasonalCorrectionMethod(
-                self.seasonal_correction_method
-            )
+            self.seasonal_correction_method = SeasonalCorrectionMethod(self.seasonal_correction_method)
 
-    def _init_glambie_region_run_settings(self):
+    def _init_glambie_region_run_settings(self) -> None:
         new_regions = []
         for region in self.regions:
             if isinstance(region, RegionRunConfig):  # in case already initiated
                 new_regions.append(region)
             else:
-                if region[
-                    "enable_this_region"
-                ]:  # else we don't include it in the config
-                    config_file_path = os.path.join(
-                        self.region_config_base_path,
-                        self.config_folder + str(self.glambie_version),
-                        region["config_file_path"],
+                if region["enable_this_region"]:  # else we don't include it in the config
+                    config_file_path = (
+                        Path(self.region_config_base_path)
+                        / f"{self.config_folder}{self.glambie_version}"
+                        / region["config_file_path"]
                     )
                     region_config = RegionRunConfig.from_yaml(config_file_path)
                     # check that region name is the same in both configs, throw error if not
@@ -194,7 +283,15 @@ class GlambieRunConfig(Config):
                     new_regions.append(region_config)
         self.regions = new_regions
 
-    def save_to_yaml(self, output_folder_path: str):
+    def save_to_yaml(self, output_folder_path: str | Path) -> None:
+        """Write this run configuration and its region configurations to YAML.
+
+        Parameters
+        ----------
+        output_folder_path : str | Path
+            Destination directory for the YAML files.
+        """
+
         class _GlambieConfigDumper(yaml.SafeDumper):
             pass
 
@@ -202,10 +299,11 @@ class GlambieRunConfig(Config):
         _GlambieConfigDumper.add_representer(GlambieDataGroup, glambie_data_group_representer)
         _GlambieConfigDumper.add_multi_representer(Enum, enum_class_representer)
 
-        parent_outfile = os.path.join(output_folder_path, "0_parent.yaml")
-        with open(parent_outfile, "w") as fh:
+        output_folder = Path(output_folder_path)
+        parent_outfile = output_folder / "0_parent.yaml"
+        with parent_outfile.open("w", encoding="utf-8") as fh:
             yaml.dump(self, fh, Dumper=_GlambieConfigDumper, default_flow_style=False, sort_keys=False)
         # Save out the region configs as well
         for region in self.regions:
-            outfile = os.path.join(output_folder_path, f"{region.region_name}.yaml")
+            outfile = output_folder / f"{region.region_name}.yaml"
             region.save_to_yaml(outfile)

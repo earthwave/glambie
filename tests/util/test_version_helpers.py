@@ -1,4 +1,5 @@
 import pytest
+
 from glambie.util.version_helpers import get_glambie_bucket_name
 
 
@@ -9,7 +10,7 @@ from glambie.util.version_helpers import get_glambie_bucket_name
         (2, "glambie2-submissions"),
     ],
 )
-def test_get_glambie_bucket_name(version, expected_bucket_name):
+def test_get_glambie_bucket_name(version: int, expected_bucket_name: str):
     assert get_glambie_bucket_name(version) == expected_bucket_name
 
 

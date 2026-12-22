@@ -1,0 +1,18 @@
+name: Lint
+
+on:
+  workflow_call:
+    secrets:
+      EARTHWAVE_ADMIN_PAT:
+        required: true
+
+jobs:
+  ruff:
+    uses: earthwave/ew_continuous_integration/.github/workflows/ruff.yml@main
+    with:
+      linting_standard: operational
+      lint_dir: "glambie/ tests/ .github/scripts/"
+      config_file: "ruff.toml"
+      check_short_docstrings: true
+    secrets:
+      EARTHWAVE_ADMIN_PAT: ${{ secrets.EARTHWAVE_ADMIN_PAT }}

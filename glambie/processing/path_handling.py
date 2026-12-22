@@ -1,29 +1,29 @@
-from glambie.const.regions import RGIRegion
-from glambie.const.data_groups import GlambieDataGroup
-import os
+"""Generate output directories and file paths for GlaMBIE processing."""
+
 import datetime
+from pathlib import Path
+
+from glambie.const.data_groups import GlambieDataGroup
+from glambie.const.regions import RGIRegion
 
 
 class OutputPathHandler:
-    """
-    Handles paths for Glambie processing intermediate results, plots and other outputs
+    """Manage output paths for GlaMBIE processing.
+
+    Parameters
+    ----------
+    base_path : str
+        Base path for outputs.
     """
 
-    def __init__(self, base_path: str):
-        """
-        Creates base_path folder recursively if it doesn't already exist.
-
-        Parameters
-        ----------
-        base_path : str
-            base path of the outputs
-        """
+    def __init__(self, base_path: str) -> None:
         self.base_path = base_path
-        os.makedirs(self.base_path, exist_ok=True)
+        Path(self.base_path).mkdir(parents=True, exist_ok=True)
 
     def get_region_output_folder_path(self, region: RGIRegion) -> str:
         """
-        Returns requested folder path for saving outputs.
+        Return the folder path for saving region outputs.
+
         If a folder dosen't exist it is iteratively created on the fly.
 
         Parameters
@@ -36,15 +36,14 @@ class OutputPathHandler:
         str
             output folder path
         """
-        folder_path = os.path.join(
-            self.base_path, f"{str(region.rgi_id)}_{region.name}"
-        )
-        os.makedirs(folder_path, exist_ok=True)
-        return folder_path
+        folder_path = Path(self.base_path) / f"{region.rgi_id!s}_{region.name}"
+        folder_path.mkdir(parents=True, exist_ok=True)
+        return str(folder_path)
 
     def get_config_output_folder_path(self) -> str:
         """
-        Returns requested folder path for saving configs of a run.
+        Return the folder path for saving run configs.
+
         If a folder dosen't exist it is iteratively created on the fly.
 
         Returns
@@ -52,15 +51,14 @@ class OutputPathHandler:
         str
             output folder path
         """
-        folder_path = os.path.join(self.base_path, "configs")
-        os.makedirs(folder_path, exist_ok=True)
-        return folder_path
+        folder_path = Path(self.base_path) / "configs"
+        folder_path.mkdir(parents=True, exist_ok=True)
+        return str(folder_path)
 
-    def get_region_and_data_group_output_folder_path(
-        self, region: RGIRegion, data_group: GlambieDataGroup
-    ) -> str:
+    def get_region_and_data_group_output_folder_path(self, region: RGIRegion, data_group: GlambieDataGroup) -> str:
         """
-        Returns requested folder path for saving outputs.
+        Return the folder path for saving region and data-group outputs.
+
         If a folder dosen't exist it is iteratively created on the fly.
 
         Parameters
@@ -75,17 +73,14 @@ class OutputPathHandler:
         str
             output folder path
         """
-        folder_path = os.path.join(
-            self.get_region_output_folder_path(region), data_group.name
-        )
-        os.makedirs(folder_path, exist_ok=True)
-        return folder_path
+        folder_path = Path(self.get_region_output_folder_path(region)) / data_group.name
+        folder_path.mkdir(parents=True, exist_ok=True)
+        return str(folder_path)
 
-    def get_plot_output_file_path(
-        self, region: RGIRegion, data_group: GlambieDataGroup, plot_file_name: str
-    ) -> str:
+    def get_plot_output_file_path(self, region: RGIRegion, data_group: GlambieDataGroup, plot_file_name: str) -> str:
         """
-        Returns requested file path for saving output plot.
+        Return the file path for saving an output plot.
+
         If a folder doesn't exist it is iteratively created on the fly.
 
         Parameters
@@ -102,11 +97,9 @@ class OutputPathHandler:
         str
             output file path of plot
         """
-        folder_path = os.path.join(
-            self.get_region_output_folder_path(region), data_group.name, "plots"
-        )
-        os.makedirs(folder_path, exist_ok=True)
-        return os.path.join(folder_path, plot_file_name)
+        folder_path = Path(self.get_region_output_folder_path(region)) / data_group.name / "plots"
+        folder_path.mkdir(parents=True, exist_ok=True)
+        return str(folder_path / plot_file_name)
 
     def get_csv_output_file_path(
         self,
@@ -116,7 +109,8 @@ class OutputPathHandler:
         subfolder: str = "",
     ) -> str:
         """
-        Returns requested file path for saving output csv.
+        Return the file path for saving an output CSV.
+
         If a folder doesn't exist it is iteratively created on the fly.
 
         Parameters
@@ -129,26 +123,22 @@ class OutputPathHandler:
             filename of the plot
         subfolder : str
             subfolder in which to save the plot, default ''
+
         Returns
         -------
         str
             output file path of csv
         """
-        folder_path = os.path.join(
-            self.get_region_output_folder_path(region),
-            data_group.name,
-            "csvs",
-            subfolder,
-        )
-        os.makedirs(folder_path, exist_ok=True)
-        return os.path.join(folder_path, csv_file_name)
+        folder_path = Path(self.get_region_output_folder_path(region)) / data_group.name / "csvs" / subfolder
+        folder_path.mkdir(parents=True, exist_ok=True)
+        return str(folder_path / csv_file_name)
 
 
 def get_output_path_handler_with_timestamped_subfolder(
     base_output_dir: str,
 ) -> OutputPathHandler:
     """
-    Creates a OutputPathHandler with a timestamped subfolder from the base_output_dir.
+    Create an OutputPathHandler with a timestamped subfolder.
 
     E.g. for a base_output_dir of '/output/path'
     the OutputPathHandler objects base_path would be '/output/path/2023-05-11_12-54'
@@ -164,8 +154,5 @@ def get_output_path_handler_with_timestamped_subfolder(
     OutputPathHandler
         Output Path Handler object
     """
-    return OutputPathHandler(
-        os.path.join(
-            base_output_dir, datetime.datetime.now().strftime("%Y-%m-%d_%H-%M")
-        )
-    )
+    timestamped_path = Path(base_output_dir) / datetime.datetime.now().strftime("%Y-%m-%d_%H-%M")
+    return OutputPathHandler(str(timestamped_path))

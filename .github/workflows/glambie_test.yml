@@ -13,3 +13,4 @@ jobs:
     with:
       package_name: glambie
       notebooks_allowed: true
+    secrets: inherit

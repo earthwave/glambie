@@ -1,25 +1,27 @@
+"""Load, filter, and combine GlaMBIE timeseries datasets."""
+
 from __future__ import annotations
 
+import copy
 import json
-import os
-from typing import Tuple
 import warnings
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pandas as pd
 
 from glambie.const.data_groups import GLAMBIE_DATA_GROUPS, GlambieDataGroup
-from glambie.const.regions import REGIONS, REGIONS_BY_SHORT_NAME
-from glambie.const.regions import RGIRegion
-from glambie.data.timeseries import Timeseries, TimeseriesData
+from glambie.const.regions import REGIONS, REGIONS_BY_SHORT_NAME, RGIRegion
 from glambie.data.submission_system_interface import (
     fetch_all_submission_metadata_from_bucket,
     get_glambie_bucket_uri,
 )
-import pandas as pd
-import numpy as np
-import copy
+from glambie.data.timeseries import Timeseries, TimeseriesData
 
 
 def _parse_uncertainty_level(
-    metadata: dict,
+    metadata: dict[str, Any],
     field_name: str,
     default: int = 95,
 ) -> int:
@@ -33,28 +35,38 @@ def _parse_uncertainty_level(
     if str(uncertainty_level) in {"68", "95"}:
         return int(uncertainty_level)
 
-    raise ValueError(
-        f"Unsupported uncertainty level in field '{field_name}': "
-        f"{uncertainty_level!r}"
-    )
+    raise ValueError(f"Unsupported uncertainty level in field '{field_name}': {uncertainty_level!r}")
 
 
 class DataCatalogue:
-    """Class containing a catalogue of datasets"""
+    """Contain a catalogue of datasets.
 
-    def __init__(self, base_path: str, datasets: list[Timeseries]):
+    Parameters
+    ----------
+    base_path : str
+        Base path used to load dataset files.
+    datasets : list[Timeseries]
+        Datasets held by the catalogue.
+    """
+
+    def __init__(self, base_path: str, datasets: list[Timeseries]) -> None:
         self._base_path = base_path
         self._datasets = datasets
 
     @staticmethod
     def from_glambie_submission_system(glambie_bucket_name: str) -> DataCatalogue:
         """
-        Loads a catalogue from the GlaMBIE submission system.
+        Load a catalogue from the GlaMBIE submission system.
 
         Where a submission does not have an RGI Version
         (because we introduced this requirement partway through the process), we substitute 6.0.
 
         To get the unit, we need to load the file and check.
+
+        Parameters
+        ----------
+        glambie_bucket_name : str
+            Name or URI of the GlaMBIE submission bucket.
 
         Returns
         -------
@@ -90,11 +102,9 @@ class DataCatalogue:
             dataset = Timeseries(
                 region=REGIONS_BY_SHORT_NAME[metadata["region"].upper()],
                 data_group=GLAMBIE_DATA_GROUPS[
-                    metadata["observational_source"].replace(
-                        "dem_differencing", "demdiff"
-                    ).replace(
-                        "combined", "hybrid"
-                    )
+                    metadata["observational_source"]
+                    .replace("dem_differencing", "demdiff")
+                    .replace("combined", "hybrid")
                 ],
                 data_filepath=glambie_bucket_uri,
                 user=metadata["lead_author_name"],
@@ -112,13 +122,13 @@ class DataCatalogue:
         return DataCatalogue(glambie_bucket_uri, datasets)
 
     @staticmethod
-    def from_json_file(metadata_file_path: str) -> DataCatalogue:
+    def from_json_file(metadata_file_path: str | Path) -> DataCatalogue:
         """
-        Loads a catalogue from a json file
+        Load a catalogue from a JSON file.
 
         Parameters
         ----------
-        metadata_file_path : str
+        metadata_file_path : str | Path
             full file path to json metadata catalogue file
 
         Returns
@@ -127,17 +137,17 @@ class DataCatalogue:
             Data Catalogue for GlaMBIE.
             The data will be lazily loaded into the catalogue as required, gradually turning it into a full database.
         """
-        with open(metadata_file_path) as json_file:
+        with Path(metadata_file_path).open() as json_file:
             return DataCatalogue.from_dict(json.load(json_file))
 
     @staticmethod
-    def from_dict(meta_data_dict: dict) -> DataCatalogue:
+    def from_dict(meta_data_dict: dict[str, Any]) -> DataCatalogue:
         """
-        Loads a catalogue from a dictionnary
+        Load a catalogue from a dictionary.
 
         Parameters
         ----------
-        meta_data_dict : dict
+        meta_data_dict : dict[str, Any]
             dictionary of catalogue metadata
 
         Returns
@@ -146,11 +156,11 @@ class DataCatalogue:
             Data Catalogue for GlaMBIE.
             The data will be lazily loaded into the catalogue as required, gradually turning it into a full database.
         """
-        base_path = os.path.join(*meta_data_dict["base_path"])
+        base_path = str(Path(*meta_data_dict["base_path"]))
         datasets_dict = meta_data_dict["datasets"]
         datasets = []
         for ds_dict in datasets_dict:
-            fp = os.path.join(base_path, ds_dict["filename"])
+            fp = str(Path(base_path) / ds_dict["filename"])
             region = REGIONS[ds_dict["region"]]
             data_group = GLAMBIE_DATA_GROUPS[ds_dict["data_group"]]
             user_group = ds_dict["user_group"]
@@ -173,17 +183,15 @@ class DataCatalogue:
         return DataCatalogue(base_path, datasets)
 
     @staticmethod
-    def from_list(
-        datasets_list: list[Timeseries], base_path: str = ""
-    ) -> DataCatalogue:
+    def from_list(datasets_list: list[Timeseries], base_path: str | Path = "") -> DataCatalogue:
         """
-        Loads a catalogue from a list of Timeseries datasets
+        Load a catalogue from a list of Timeseries datasets.
 
         Parameters
         ----------
-        datasets_list : list
+        datasets_list : list[Timeseries]
             list of Timeseries objects
-        base_path : str
+        base_path : str | Path
             basepath for loading the actual data, default is an empty string ''
             Note that if the data is already loaded there is no need to set this parameter.
 
@@ -193,39 +201,50 @@ class DataCatalogue:
             Data Catalogue for GlaMBIE.
             The data will be lazily loaded into the catalogue as required, gradually turning it into a full database.
         """
-        return DataCatalogue(base_path, datasets_list)
+        return DataCatalogue(str(base_path), datasets_list)
 
     @property
     def datasets(self) -> list[Timeseries]:
+        """Return the catalogue's datasets."""
         return self._datasets
 
     @property
     def regions(self) -> list[RGIRegion]:
-        return list(
-            {s.region for s in self._datasets}
-        )  # get as a set, so only unique values
+        """Return the unique regions represented in the catalogue."""
+        return list({s.region for s in self._datasets})  # get as a set, so only unique values
 
     @property
     def base_path(self) -> str:
+        """Return the base path used to load dataset files."""
         return self._base_path
 
     def as_dataframe(self) -> pd.DataFrame:
+        """Return the catalogue metadata as a dataframe.
+
+        Returns
+        -------
+        pd.DataFrame
+            Catalogue metadata as a dataframe.
+        """
         metadata_list = [ds.metadata_as_dataframe() for ds in self._datasets]
         return pd.concat(metadata_list)
 
     def get_filtered_catalogue(
-        self, region_name: str = None, data_group: str = None, user_group: str = None
+        self,
+        region_name: str | None = None,
+        data_group: str | None = None,
+        user_group: str | None = None,
     ) -> DataCatalogue:
         """
-        Returns a catalogue filtered by region name, data group or user group
+        Filter a catalogue by region name, data group, or user group.
 
         Parameters
         ----------
-        region_name : str, optional
+        region_name : str | None
             region to filter by, by default None
-        data_group : str, optional
+        data_group : str | None
             data group to filter by, by default None
-        user_group : str, optional
+        user_group : str | None
             user group to filter by, by default None
 
         Returns
@@ -235,34 +254,29 @@ class DataCatalogue:
         """
         datasets = self._datasets
         if region_name is not None:  # filter by region
-            datasets = [
-                s for s in datasets if s.region.name.lower() == region_name.lower()
-            ]
+            datasets = [s for s in datasets if s.region.name.lower() == region_name.lower()]
         if data_group is not None:  # filter by data group
-            datasets = [
-                s for s in datasets if s.data_group.name.lower() == data_group.lower()
-            ]
+            datasets = [s for s in datasets if s.data_group.name.lower() == data_group.lower()]
         if user_group is not None:  # filter by user group
-            datasets = [
-                s for s in datasets if s.user_group.lower() == user_group.lower()
-            ]
+            datasets = [s for s in datasets if s.user_group.lower() == user_group.lower()]
         return self.__class__(self.base_path, datasets)
 
-    def copy(self):
+    def copy(self) -> DataCatalogue:
         """
-        Copy the catalogue
+        Return a deep copy of the catalogue.
 
         Returns
         -------
         DataCatalogue
-            Deep copy of itslef
+            Deep copy of the catalogue.
         """
         return copy.deepcopy(self)
 
-    def load_all_data(self):
+    def load_all_data(self) -> None:
         """
-        Loads the timeseries data of all datasets in catalogue
-        Only loads data if it is not already loaded in a specific dataset
+        Load the timeseries data of all datasets in the catalogue.
+
+        Load data only if it is not already loaded in a specific dataset.
         """
         for dataset in self.datasets:
             if not dataset.is_data_loaded:
@@ -270,7 +284,8 @@ class DataCatalogue:
 
     def is_all_data_loaded(self) -> bool:
         """
-        Checks if all datasets in the catalogue have their data loaded.
+        Check whether all datasets in the catalogue have their data loaded.
+
         Note that this will also return True if the catalogue is empty.
 
         Returns
@@ -280,9 +295,9 @@ class DataCatalogue:
         """
         return all(dataset.is_data_loaded for dataset in self.datasets)
 
-    def datasets_are_same_unit(self):
+    def datasets_are_same_unit(self) -> bool:
         """
-        Checks if all datasets within catalogue have the same unit
+        Check whether all datasets in the catalogue have the same unit.
 
         Returns
         -------
@@ -292,12 +307,11 @@ class DataCatalogue:
         if len(self.datasets) > 0:
             unit = self.datasets[0].unit
             return all(dataset.unit == unit for dataset in self.datasets)
-        else:
-            return True
+        return True
 
-    def datasets_are_same_uncertainty_level(self, uncertainty_level: int | str):
+    def datasets_are_same_uncertainty_level(self, uncertainty_level: int | str) -> bool:
         """
-        Checks if all datasets within catalogue have the same uncertainty level.
+        Check whether all datasets in the catalogue have the same uncertainty level.
 
         Parameters
         ----------
@@ -314,17 +328,14 @@ class DataCatalogue:
             field_name="uncertainty_level",
         )
         if len(self.datasets) > 0:
-            return all(
-                dataset.uncertainty_level == parsed_uncertainty_level
-                for dataset in self.datasets
-            )
-        else:
-            return True
+            return all(dataset.uncertainty_level == parsed_uncertainty_level for dataset in self.datasets)
+        return True
 
-    def get_common_period_of_datasets(self) -> Tuple[np.array, np.array]:
+    def get_common_period_of_datasets(self) -> tuple[np.ndarray, np.ndarray]:
         """
-        Calculates arrays of the common period in all datasets of the catalogue
-        also considering gaps within the timeseries.
+        Calculate arrays of the common period in all datasets in the catalogue.
+
+        Include gaps within the timeseries.
         Note that all datasets should be at the same time resolution, e.g. annual for this operation.
 
         For example the two datasets ds_1 and ds_2:
@@ -339,38 +350,25 @@ class DataCatalogue:
 
         Returns
         -------
-        Tuple[np.array, np.array]
+        tuple[np.ndarray, np.ndarray]
             common_start_dates, common_end_dates
         """
         if len(self.datasets) > 0:
             # combine all datasets to calculate the common period
-            dataset_start_dates = [
-                ds.data.as_dataframe()["start_dates"] for ds in self.datasets
-            ]
-            dataset_end_dates = [
-                ds.data.as_dataframe()["end_dates"] for ds in self.datasets
-            ]
-            return np.sort(
-                np.array(
-                    list(
-                        set.intersection(*[set(dates) for dates in dataset_start_dates])
-                    )
-                )
-            ), np.sort(
-                np.array(
-                    list(set.intersection(*[set(dates) for dates in dataset_end_dates]))
-                )
+            dataset_start_dates = [ds.data.as_dataframe()["start_dates"] for ds in self.datasets]
+            dataset_end_dates = [ds.data.as_dataframe()["end_dates"] for ds in self.datasets]
+            return np.sort(np.array(list(set.intersection(*[set(dates) for dates in dataset_start_dates])))), np.sort(
+                np.array(list(set.intersection(*[set(dates) for dates in dataset_end_dates])))
             )
-        else:
-            return np.array([]), np.array([])
+        return np.array([]), np.array([])
 
-    def get_time_span_of_datasets(self) -> Tuple[float, float]:
+    def get_time_span_of_datasets(self) -> tuple[float | None, float | None]:
         """
-        Returns the maximum time window covered by datasets within the catalogue
+        Return the maximum time window covered by datasets in the catalogue.
 
         Returns
         -------
-        Tuple[float, float]
+        tuple[float | None, float | None]
             minimum and maximum dates of all datasets combined in catalogue
             in the form of [min_start_date, max_end_date]
         """
@@ -382,8 +380,7 @@ class DataCatalogue:
                 min_dates.append(ds.data.min_start_date)
                 max_dates.append(ds.data.max_end_date)
             return np.min(min_dates), np.max(max_dates)
-        else:
-            return None, None
+        return None, None
 
     def average_timeseries_in_catalogue(
         self,
@@ -391,30 +388,31 @@ class DataCatalogue:
         add_trend_after_averaging: bool = False,
         out_data_group: GlambieDataGroup = GLAMBIE_DATA_GROUPS["combination"],
         out_user_group: str = "combination",
-    ) -> Tuple[Timeseries, DataCatalogue]:
+    ) -> tuple[Timeseries, DataCatalogue]:
         """
-        Calculates a simple average of all timeseries within the catalogue, with the option to remove trends
-        and calculate the average on the anomalies
+        Calculate a simple average of all timeseries in the catalogue.
+
+        Optionally remove trends and calculate the average on the anomalies.
 
         Parameters
         ----------
-        remove_trend : bool, optional
+        remove_trend : bool
             if set to True, the trend over a shared time period is removed, by default True
-        add_trend_after_averaging : bool, optional
+        add_trend_after_averaging : bool
             this will add the average trends from all the input solutions in the catalogue to the averaged solution
             this flag is only active when remove_trend is set to True.
             by default False
-        out_data_group : GlambieDataGroup, optional
+        out_data_group : GlambieDataGroup
             data group to be assigned to combined output Timeseries metadata
             by default GLAMBIE_DATA_GROUPS["combination"]
-        out_user_group : str, optional
+        out_user_group : str
             user group to be assigned to combined output Timeseries metadata
             by default 'combination'
 
 
         Returns
         -------
-        Tuple[Timeseries, DataCatalogue]
+        tuple[Timeseries, DataCatalogue]
             1. Timeseries object, containing the new combined solution
             2. DataCatalogue, containing the catalogue the operation was performed on.
                For remove_trend set to False, this is an exact copy of self.
@@ -423,15 +421,10 @@ class DataCatalogue:
         Raises
         ------
         ValueError
-            If timeseries within catalogue are not all the same unit.
-        ValueError
-            If timeseries within catalogue are not all provided at sigma-2 (95%) uncertainty level.
+            If datasets do not share the same unit or 95% uncertainty level.
         """
-
         if not self.datasets_are_same_unit():
-            raise ValueError(
-                "Timeseries within catalogue need to be same unit before performing this operation."
-            )
+            raise ValueError("Timeseries within catalogue need to be same unit before performing this operation.")
         if not self.datasets_are_same_uncertainty_level(95):
             raise ValueError(
                 "Timeseries within catalogue need to be sigma-2 (95%) "
@@ -457,10 +450,7 @@ class DataCatalogue:
                 )
             for idx, df in enumerate(catalogue_dfs):
                 # remove anything outside the common start and end dates
-                df_sub = df[
-                    (df["start_dates"].isin(common_start_dates))
-                    & (df["end_dates"].isin(common_end_dates))
-                ]
+                df_sub = df[(df["start_dates"].isin(common_start_dates)) & (df["end_dates"].isin(common_end_dates))]
                 df["changes"] = df["changes"] - df_sub["changes"].mean()
                 data_catalogue_out.datasets[idx].data.changes = np.array(df["changes"])
                 change_means_over_period.append(df_sub["changes"].mean())
@@ -480,47 +470,31 @@ class DataCatalogue:
             np.array(df_merged["end_dates"]),
         )
         mean_changes = np.array(
-            df_merged[
-                df_merged.columns.intersection(
-                    df_merged.filter(regex=("changes_*")).columns.to_list()
-                )
-            ].mean(axis=1)
+            df_merged[df_merged.columns.intersection(df_merged.filter(regex=("changes_*")).columns.to_list())].mean(
+                axis=1
+            )
         )
 
         # UNCERTAINTIES -- more information is in GlaMBIE Assessment Algorithm document
         # 1 ) propagate observational uncertainties
-        sigma_obs_uncertainty = (
-            (df_merged.filter(regex=("errors*")) ** 2).sum(axis=1)
-        ) ** 0.5
+        sigma_obs_uncertainty = ((df_merged.filter(regex=("errors*")) ** 2).sum(axis=1)) ** 0.5
         # divide by 1/n
-        sigma_obs_uncertainty = (
-            1 / df_merged.filter(regex=("errors*")).count(axis=1)
-        ) * sigma_obs_uncertainty
+        sigma_obs_uncertainty = (1 / df_merged.filter(regex=("errors*")).count(axis=1)) * sigma_obs_uncertainty
 
         # 2) variability of change between sources
-        column_names = df_merged.columns.intersection(
-            df_merged.filter(regex=("changes*")).columns.to_list()
-        )
+        column_names = df_merged.columns.intersection(df_merged.filter(regex=("changes*")).columns.to_list())
         # calculate standard deviation of all differences from annual mean: TODO: what to do if rate is removed?
         df_diff_from_mean = df_merged[column_names].subtract(mean_changes, axis=0)
         arr_diff_from_mean = df_diff_from_mean[df_diff_from_mean != 0].values.flatten()
-        arr_diff_from_mean = arr_diff_from_mean[
-            ~pd.isnull(arr_diff_from_mean)
-        ]  # remove nans
-        stdev_differences = (
-            np.std(arr_diff_from_mean) if len(arr_diff_from_mean) > 0 else 0
-        )
+        arr_diff_from_mean = arr_diff_from_mean[~pd.isnull(arr_diff_from_mean)]  # remove nans
+        stdev_differences = np.std(arr_diff_from_mean) if len(arr_diff_from_mean) > 0 else 0
         # divide stdev_differences by sqrt(N = number of different observations)
         # df_diff_from_mean.count(axis=1) this will give us the number of values that are not NaN per row
         # times 1.96 as we calculate sigma-2 uncertainties (95%), and standard deviation is sigma-1
-        sigma_variability_uncertainty = 1.96 * np.array(
-            stdev_differences / np.sqrt(df_diff_from_mean.count(axis=1))
-        )
+        sigma_variability_uncertainty = 1.96 * np.array(stdev_differences / np.sqrt(df_diff_from_mean.count(axis=1)))
 
         # Combine two uncertainty sources assuming they are independent
-        uncertainties = (
-            sigma_obs_uncertainty**2 + sigma_variability_uncertainty**2
-        ) ** 0.5
+        uncertainties = (sigma_obs_uncertainty**2 + sigma_variability_uncertainty**2) ** 0.5
 
         df_mean_annual = pd.DataFrame(
             pd.DataFrame(
@@ -535,9 +509,7 @@ class DataCatalogue:
 
         if add_trend_after_averaging and remove_trend:
             # add mean changes back which have been removed over the common period
-            df_mean_annual["changes"] = df_mean_annual["changes"] + np.mean(
-                change_means_over_period
-            )
+            df_mean_annual["changes"] = df_mean_annual["changes"] + np.mean(change_means_over_period)
 
         # make Timeseries object with combined solution
         ts_data = TimeseriesData(
@@ -550,9 +522,7 @@ class DataCatalogue:
             hydrological_correction_value=None,
             remarks=None,
         )
-        reference_dataset_for_metadata = self.datasets[
-            0
-        ]  # use this as a reference for filling metadata
+        reference_dataset_for_metadata = self.datasets[0]  # use this as a reference for filling metadata
 
         return Timeseries(
             region=reference_dataset_for_metadata.region,
@@ -561,14 +531,12 @@ class DataCatalogue:
             unit=reference_dataset_for_metadata.unit,
             user_group=out_user_group,
             area_change_applied=reference_dataset_for_metadata.area_change_applied,
-            uncertainty_level=reference_dataset_for_metadata.uncertainty_level
+            uncertainty_level=reference_dataset_for_metadata.uncertainty_level,
         ), data_catalogue_out
 
-    def convert_all_datasets_to_uncertainty_level(
-        self, target_uncertainty_level: int
-    ) -> DataCatalogue:
+    def convert_all_datasets_to_uncertainty_level(self, target_uncertainty_level: int) -> DataCatalogue:
         """
-        Converts the uncertainty values of all datasets in the catalogue to the target uncertainty level.
+        Convert the uncertainty values of all datasets in the catalogue to the target uncertainty level.
 
         Parameters
         ----------
@@ -580,14 +548,25 @@ class DataCatalogue:
         DataCatalogue
             New data catalogue with all datasets converted to the target uncertainty level.
         """
-        datasets = [
-            ds.convert_timeseries_uncertainty_level(target_uncertainty_level)
-            for ds in self._datasets
-        ]
+        datasets = [ds.convert_timeseries_uncertainty_level(target_uncertainty_level) for ds in self._datasets]
         return DataCatalogue.from_list(datasets, base_path=self._base_path)
 
     def __len__(self) -> int:
+        """Return the number of datasets in the catalogue.
+
+        Returns
+        -------
+        int
+            Number of datasets.
+        """
         return len(self._datasets)
 
-    def __str__(self):
-        return [str(d) for d in self._datasets]
+    def __str__(self) -> str:
+        """Return a string representation of the catalogue.
+
+        Returns
+        -------
+        str
+            String representation of the catalogue.
+        """
+        return str([str(dataset) for dataset in self._datasets])

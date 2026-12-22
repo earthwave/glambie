@@ -1,26 +1,24 @@
-from glambie.util.timeseries_helpers import combine_timeseries_imbie
-from glambie.util.timeseries_helpers import get_matched_indices
-from glambie.util.timeseries_helpers import moving_average
-from glambie.util.timeseries_helpers import resample_1d_array
-from glambie.util.timeseries_helpers import timeseries_as_months
-from glambie.util.timeseries_helpers import cumulative_to_derivative
-from glambie.util.timeseries_helpers import derivative_to_cumulative
-from glambie.util.timeseries_helpers import (
-    resample_derivative_timeseries_to_monthly_grid,
-)
-from glambie.util.timeseries_helpers import get_total_trend
-from glambie.util.timeseries_helpers import timeseries_is_monthly_grid
-from glambie.util.timeseries_helpers import get_average_trends_over_new_time_periods
-from glambie.util.timeseries_helpers import (
-    get_slope_of_timeseries_with_linear_regression,
-)
-from glambie.const.constants import ExtractTrendsMethod
-
+import warnings
 
 import numpy as np
 import pandas as pd
 import pytest
-import warnings
+
+from glambie.const.constants import ExtractTrendsMethod
+from glambie.util.timeseries_helpers import (
+    combine_timeseries_imbie,
+    cumulative_to_derivative,
+    derivative_to_cumulative,
+    get_average_trends_over_new_time_periods,
+    get_matched_indices,
+    get_slope_of_timeseries_with_linear_regression,
+    get_total_trend,
+    moving_average,
+    resample_1d_array,
+    resample_derivative_timeseries_to_monthly_grid,
+    timeseries_as_months,
+    timeseries_is_monthly_grid,
+)
 
 
 def test_moving_average_no_window():
@@ -28,9 +26,7 @@ def test_moving_average_no_window():
     x = np.array([1, 2, 3, 4, 5])
     y = np.array([2, 2, 4, 5, 6])
     result = moving_average(dx, x, y=y, clip=False)
-    assert np.array_equal(
-        result, y
-    )  # with window = 1.0 we should still get back the same array as the input
+    assert np.array_equal(result, y)  # with window = 1.0 we should still get back the same array as the input
 
 
 def test_moving_average():
@@ -49,7 +45,6 @@ def test_moving_average_with_clip():
     x = np.array([1, 2, 3, 4, 5])
     y = np.array([2, 2, 4, 5, 6])
     result = moving_average(dx, x, y=y, clip=True)
-    result
     assert np.array_equal(
         result[~np.isnan(result)],
         np.array([(2 + 2 + 4) / 3, (2 + 4 + 5) / 3, (4 + 5 + 6) / 3]),
@@ -113,7 +108,7 @@ def test_get_matched_indices_with_duplicates():
     b = np.array([5, 6, 7, 8, 9, 10])
     with pytest.raises(
         ValueError,
-        match="Input array <array1> or <array2> should not contain duplicates.",
+        match=r"Input array <array1> or <array2> should not contain duplicates\.",
     ):
         get_matched_indices(a, b)
 
@@ -152,7 +147,7 @@ def test_combine_timeseries_imbie_avg():  # this test is a bit lazy ;)
         np.array([16, 16, 29, 50]),
         np.array([17, 16, 22, 90]),
     ]
-    t_avg, y_avg, data_avg = combine_timeseries_imbie(
+    t_avg, y_avg, _ = combine_timeseries_imbie(
         t,
         y,
         outlier_tolerance=None,
@@ -160,7 +155,7 @@ def test_combine_timeseries_imbie_avg():  # this test is a bit lazy ;)
         perform_moving_average=True,
         verbose=False,
     )
-    t, y, data = combine_timeseries_imbie(
+    t, y, _ = combine_timeseries_imbie(
         t,
         y,
         outlier_tolerance=None,
@@ -169,15 +164,13 @@ def test_combine_timeseries_imbie_avg():  # this test is a bit lazy ;)
         verbose=False,
     )
     assert t_avg.shape == t.shape
-    assert ~np.array_equal(
-        y_avg, y
-    )  # just checking that the result with moving avg is not the same as without
+    assert ~np.array_equal(y_avg, y)  # just checking that the result with moving avg is not the same as without
 
 
 def test_combine_timeseries_imbie_simple_example():
     t = [np.array([2010, 2011]), np.array([2010, 2011])]
     y = [np.array([1, 2]), np.array([2, 1])]  # this should return 1.5 for each element
-    t, y, data = combine_timeseries_imbie(
+    t, y, _ = combine_timeseries_imbie(
         t,
         y,
         outlier_tolerance=None,
@@ -191,7 +184,7 @@ def test_combine_timeseries_imbie_simple_example():
 def test_combine_timeseries_imbie_simple_example_errors():
     t = [np.array([2010, 2011]), np.array([2010, 2011])]
     y = [np.array([4, 2]), np.array([6, 1])]
-    t, y, data = combine_timeseries_imbie(
+    t, y, _ = combine_timeseries_imbie(
         t,
         y,
         outlier_tolerance=None,
@@ -200,9 +193,7 @@ def test_combine_timeseries_imbie_simple_example_errors():
         verbose=False,
     )
     assert y[-1] == (np.sqrt(1**2 + 2**2) / 2)
-    assert round(y[0], 10) == round(
-        (np.sqrt(4**2 + 6**2) / 2), 10
-    )  # round due to floating point diffs
+    assert round(y[0], 10) == round((np.sqrt(4**2 + 6**2) / 2), 10)  # round due to floating point diffs
 
 
 def test_combine_timeseries_imbie_simple_example_mov_avg():
@@ -211,7 +202,7 @@ def test_combine_timeseries_imbie_simple_example_mov_avg():
         np.array([1, 2, 1]),
         np.array([2, 1, 2]),
     ]  # this should return 1.5 for each element
-    t, y, data = combine_timeseries_imbie(
+    t, y, _ = combine_timeseries_imbie(
         t,
         y,
         outlier_tolerance=None,
@@ -225,35 +216,25 @@ def test_combine_timeseries_imbie_simple_example_mov_avg():
 def test_cumulative_to_derivative():
     dates = [2010, 2011, 2012, 2013]
     cumulative_changes = [0.0, 3.0, 4.0, 5.0]
-    start_dates, end_dates, changes = cumulative_to_derivative(
-        dates, cumulative_changes, return_type="arrays"
-    )
+    start_dates, end_dates, changes = cumulative_to_derivative(dates, cumulative_changes, return_type="arrays")
     assert np.array_equal(start_dates, np.array([2010, 2011, 2012]))
     assert np.array_equal(end_dates, np.array([2011, 2012, 2013]))
     assert np.array_equal(changes, np.array([3.0, 1.0, 1.0]))
     # also check returntype dataframe works
     df = cumulative_to_derivative(dates, cumulative_changes, return_type="dataframe")
-    pd.testing.assert_series_equal(
-        df["changes"], pd.Series([3.0, 1.0, 1.0], name="changes")
-    )
+    pd.testing.assert_series_equal(df["changes"], pd.Series([3.0, 1.0, 1.0], name="changes"))
 
 
 def test_derivative_to_cumulative():
     start_dates = [2010, 2011, 2012]
     end_dates = [2011, 2012, 2013]
     derivative_changes = [3.0, 1.0, 1.0]
-    dates, changes = derivative_to_cumulative(
-        start_dates, end_dates, derivative_changes, return_type="arrays"
-    )
+    dates, changes = derivative_to_cumulative(start_dates, end_dates, derivative_changes, return_type="arrays")
     assert np.array_equal(dates, np.array([2010, 2011, 2012, 2013]))
     assert np.array_equal(changes, np.array([0.0, 3.0, 4.0, 5.0]))
     # also check returntype dataframe works
-    df = derivative_to_cumulative(
-        start_dates, end_dates, derivative_changes, return_type="dataframe"
-    )
-    pd.testing.assert_series_equal(
-        df["changes"], pd.Series([0.0, 3.0, 4.0, 5.0], name="changes")
-    )
+    df = derivative_to_cumulative(start_dates, end_dates, derivative_changes, return_type="dataframe")
+    pd.testing.assert_series_equal(df["changes"], pd.Series([0.0, 3.0, 4.0, 5.0], name="changes"))
 
 
 def test_derivative_to_cumulative_errors():
@@ -277,21 +258,13 @@ def test_derivative_to_cumulative_errors():
         return_type="dataframe",
         calculate_as_errors=True,
     )
-    pd.testing.assert_series_equal(
-        df["errors"], pd.Series([0.0, 3.0, 10**0.5, 14**0.5], name="errors")
-    )
+    pd.testing.assert_series_equal(df["errors"], pd.Series([0.0, 3.0, 10**0.5, 14**0.5], name="errors"))
 
 
 def test_derivative_to_cumulative_multiple_gaps():
-    dates, changes = derivative_to_cumulative(
-        [2000, 2002, 2004], [2001, 2003, 2005], [1, 2, 3]
-    )
-    np.testing.assert_array_equal(
-        dates, [2000, 2001, 2002, 2002, 2003, 2004, 2004, 2005]
-    )
-    np.testing.assert_allclose(
-        changes, [0, 1, np.nan, 1, 3, np.nan, 3, 6], equal_nan=True
-    )
+    dates, changes = derivative_to_cumulative([2000, 2002, 2004], [2001, 2003, 2005], [1, 2, 3])
+    np.testing.assert_array_equal(dates, [2000, 2001, 2002, 2002, 2003, 2004, 2004, 2005])
+    np.testing.assert_allclose(changes, [0, 1, np.nan, 1, 3, np.nan, 3, 6], equal_nan=True)
 
 
 def test_derivative_to_cumulative_and_back_gives_initial_input_again():
@@ -313,9 +286,7 @@ def test_resample_to_monthly_grid_test_no_changes():
     start_dates = [2010.0, 2010 + (1 / 12), 2010 + (2 / 12)]
     end_dates = [2010 + (1 / 12), 2010 + (2 / 12), 2010 + (3 / 12)]
     changes = [3.0, 1.0, 1.0]
-    start_dates2, end_dates2, changes2 = resample_derivative_timeseries_to_monthly_grid(
-        start_dates, end_dates, changes
-    )
+    start_dates2, end_dates2, changes2 = resample_derivative_timeseries_to_monthly_grid(start_dates, end_dates, changes)
     assert np.array_equal(start_dates2, np.array(start_dates))
     assert np.array_equal(end_dates2, np.array(end_dates))
     assert np.array_equal(changes2, np.array(changes))
@@ -325,13 +296,9 @@ def test_resample_to_monthly_grid_test_changes():
     start_dates = [2010.02, 2010.12, 2010.22]
     end_dates = [2010.12, 2010.22, 2010.32]
     changes = [3.0, 1.0, 1.0]
-    start_dates2, end_dates2, changes2 = resample_derivative_timeseries_to_monthly_grid(
-        start_dates, end_dates, changes
-    )
+    start_dates2, end_dates2, changes2 = resample_derivative_timeseries_to_monthly_grid(start_dates, end_dates, changes)
     assert len(start_dates) == len(end_dates)
-    assert np.allclose(
-        start_dates2, timeseries_as_months(start_dates)
-    )  # np.allclose to avoid floating point issues
+    assert np.allclose(start_dates2, timeseries_as_months(start_dates))  # np.allclose to avoid floating point issues
     assert np.allclose(end_dates2, timeseries_as_months(end_dates))
     # make sure the last value in cumulative timeseries is the same for input and output
     assert pd.Series(changes2).cumsum().iloc[-1] == pd.Series(changes).cumsum().iloc[-1]
@@ -341,13 +308,9 @@ def test_def_get_total_trend():
     start_dates = [2010, 2011, 2012]
     end_dates = [2011, 2012, 2013]
     derivative_changes = [3.0, 1.0, 1.0]
-    trend = get_total_trend(
-        start_dates, end_dates, derivative_changes, return_type="value"
-    )
+    trend = get_total_trend(start_dates, end_dates, derivative_changes, return_type="value")
     assert trend == np.sum(derivative_changes)
-    df_trend = get_total_trend(
-        start_dates, end_dates, derivative_changes, return_type="dataframe"
-    )
+    df_trend = get_total_trend(start_dates, end_dates, derivative_changes, return_type="dataframe")
     assert df_trend.shape == (1, 3)
     assert df_trend.start_dates.iloc[0] == 2010
     assert df_trend.end_dates.iloc[0] == 2013
@@ -372,9 +335,7 @@ def test_def_get_total_trend_with_linear_regression():
         return_type="value",
         method_to_extract_trends=ExtractTrendsMethod.START_VS_END,
     )
-    assert (
-        trend_reg == trend_sum
-    )  # changes are in a linear relationship we expect same results as total trend
+    assert trend_reg == trend_sum  # changes are in a linear relationship we expect same results as total trend
     derivative_changes = [1.0, 2.0, 8.0]
     trend_reg = get_total_trend(
         start_dates,
@@ -390,16 +351,12 @@ def test_def_get_total_trend_with_linear_regression():
         return_type="value",
         method_to_extract_trends=ExtractTrendsMethod.START_VS_END,
     )
-    assert (
-        trend_reg != trend_sum
-    )  # changes are not in a linear relationship we expect different results as total trend
+    assert trend_reg != trend_sum  # changes are not in a linear relationship we expect different results as total trend
 
 
 def test_timeseries_is_monthly_grid():
     assert timeseries_is_monthly_grid([2010, 2011])
-    assert timeseries_is_monthly_grid(
-        [2010, 2010 + (1 / 12), 2010 + (2 / 12), 2010 + (3 / 12)]
-    )
+    assert timeseries_is_monthly_grid([2010, 2010 + (1 / 12), 2010 + (2 / 12), 2010 + (3 / 12)])
     assert not timeseries_is_monthly_grid([2010, 2010.765])
 
 
@@ -409,16 +366,12 @@ def test_get_average_trends_over_new_time_periods():
     changes = [3.0, 1.0, 2.0]
     new_start_dates = [2010]
     new_end_dates = [2012]
-    trends = get_average_trends_over_new_time_periods(
-        start_dates, end_dates, changes, new_start_dates, new_end_dates
-    )
+    trends = get_average_trends_over_new_time_periods(start_dates, end_dates, changes, new_start_dates, new_end_dates)
     assert np.array_equal(np.array(trends["changes"]), np.array([4]))
     assert np.array_equal(np.array(trends["start_dates"]), np.array(new_start_dates))
     assert np.array_equal(np.array(trends["end_dates"]), np.array(new_end_dates))
     # # if same new start_dates and end_dates given as input timeseries it should not change the result from the input
-    trends2 = get_average_trends_over_new_time_periods(
-        start_dates, end_dates, changes, start_dates, end_dates
-    )
+    trends2 = get_average_trends_over_new_time_periods(start_dates, end_dates, changes, start_dates, end_dates)
     assert np.array_equal(np.array(trends2["changes"]), np.array(changes))
     assert np.array_equal(np.array(trends2["start_dates"]), np.array(start_dates))
     assert np.array_equal(np.array(trends2["end_dates"]), np.array(end_dates))
@@ -435,16 +388,12 @@ def test_get_average_trends_over_new_time_periods_raises_warning():
         # Cause all warnings to always be triggered
         warnings.simplefilter("always")
         # Trigger no warning
-        get_average_trends_over_new_time_periods(
-            start_dates, end_dates, changes, new_start_dates, new_end_dates
-        )
+        get_average_trends_over_new_time_periods(start_dates, end_dates, changes, new_start_dates, new_end_dates)
         # Verify no warning has been triggered
         assert len(w) == 0
         # Trigger a warning
         new_end_dates = [2011.9]
-        get_average_trends_over_new_time_periods(
-            start_dates, end_dates, changes, new_start_dates, new_end_dates
-        )
+        get_average_trends_over_new_time_periods(start_dates, end_dates, changes, new_start_dates, new_end_dates)
         # Verify warning has been triggered
         assert len(w) == 1
         assert "invalid" in str(w[-1].message)

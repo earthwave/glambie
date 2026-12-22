@@ -1,13 +1,14 @@
-"""
-Density uncertainty in relation to the length of the survey period.
-"""
+"""Density uncertainty in relation to the survey period."""
 
 
-def get_density_uncertainty_over_survey_period(time_period_in_fractional_years) -> int:
+def get_density_uncertainty_over_survey_period(
+    time_period_in_fractional_years: float,
+) -> int | None:
     """
-    Lazy implementation of a density uncertainty catalogue at different time resolutions,
-    approximately following Huss (2013, Fig. 4d).
-    See the GlaMBIE Assessment Algorithm document for more information,
+    Return estimated density uncertainty for a survey period.
+
+    The values approximate Huss (2013, Fig. 4d). See the GlaMBIE Assessment
+    Algorithm document for more information.
 
     Parameters
     ----------
@@ -16,8 +17,8 @@ def get_density_uncertainty_over_survey_period(time_period_in_fractional_years) 
 
     Returns
     -------
-    int
-        Density uncertainty in kg/m^3
+    int | None
+        Density uncertainty in kg/m^3, or None for a non-comparable period.
     """
     if time_period_in_fractional_years < 1:
         return 480
@@ -27,3 +28,4 @@ def get_density_uncertainty_over_survey_period(time_period_in_fractional_years) 
         return 120
     if time_period_in_fractional_years >= 10:
         return 60
+    return None

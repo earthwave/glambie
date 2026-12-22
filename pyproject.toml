@@ -21,6 +21,7 @@ Homepage = "https://github.com/earthwave/glambie"
 [dependency-groups]
 dev = [
     "arid>=2.2.4",
+    "import-linter>=2.18",
     "pydoclint>=0.12.0",
     "pytest>=8.4.1",
     "pytest-cov>=7.1.0",
@@ -65,3 +66,13 @@ ignore-imports = true
 ignore-signatures = true
 same-file = true
 hidden = false
+
+[tool.importlinter]
+root_packages = ["glambie"]
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Foundational modules do not depend on orchestration"
+type = "forbidden"
+source_modules = ["glambie.const", "glambie.util", "glambie.data"]
+forbidden_modules = ["glambie.plot", "glambie.processing", "glambie.entrypoint"]

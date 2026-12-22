@@ -45,6 +45,9 @@ jobs:
       - name: Check import contracts
         run: uv run --locked lint-imports
 
+      - name: Check dependencies
+        run: uv run --locked deptry .
+
       - name: Run ty type checking
         run: uv run --locked ty check
 

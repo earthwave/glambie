@@ -164,7 +164,7 @@ def test_combine_timeseries_imbie_avg():  # this test is a bit lazy ;)
         verbose=False,
     )
     assert t_avg.shape == t.shape
-    assert ~np.array_equal(y_avg, y)  # just checking that the result with moving avg is not the same as without
+    assert not np.array_equal(y_avg, y)  # just checking that the result with moving avg is not the same as without
 
 
 def test_combine_timeseries_imbie_simple_example():

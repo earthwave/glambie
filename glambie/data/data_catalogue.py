@@ -211,7 +211,7 @@ class DataCatalogue:
     @property
     def regions(self) -> list[RGIRegion]:
         """Return the unique regions represented in the catalogue."""
-        return list({s.region for s in self._datasets})  # get as a set, so only unique values
+        return list({dataset.region for dataset in self._datasets if dataset.region is not None})
 
     @property
     def base_path(self) -> str:

@@ -26,6 +26,7 @@ dev = [
     "pytest-timeout>=2.4.0",
     "ruff>=0.17.6",
     "twine>=6.2.0",
+    "ty>=0.0.109",
 ]
 
 [build-system]
@@ -51,3 +52,6 @@ authenticate = "always"
 [tool.uv.build-backend]
 module-name = "glambie"
 module-root = ""
+
+[tool.ty]
+baseline = "ty-baseline.json"

@@ -414,7 +414,7 @@ class Timeseries:
         ValueError
             If no data filepath is set.
         """
-        if self.is_data_loaded:
+        if self.data is not None:
             return self.data
         if self.data_filepath is None:
             raise ValueError("Can not load data: file path not set")

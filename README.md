@@ -86,6 +86,10 @@ Commit the baseline changes only after reviewing them. CI runs the baseline
 update in the checkout and fails if `ty-baseline.json` would change, ensuring
 new findings are not silently added to the baseline.
 
+The ty baseline hook compares `ty-baseline.json` with a temporary regenerated baseline without modifying the
+working file. If it is outdated, run `uv run --locked ty check --update-baseline`, then review and commit
+the changes. The regular ty hook separately reports new findings.
+
 Note that you will still need to complete the `gcloud auth` steps described in the previous section
 to use data from the GLaMBIE Submission System. 
 

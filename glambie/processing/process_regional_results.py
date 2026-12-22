@@ -576,33 +576,24 @@ def _run_region_timeseries_for_one_source(
                 data_catalogue_trends_raw, split_dataset_names_trends
             )
 
+        output_arguments = {
+            "output_path_handler": output_path_handler,
+            "region": region,
+            "data_group": data_group,
+            "data_catalogue_annual_raw": data_catalogue_annual_raw,
+            "data_catalogue_trends_raw": data_catalogue_trends_raw,
+            "data_catalogue_annual_homogenized": data_catalogue_annual_homogenized,
+            "data_catalogue_annual_anomalies": catalogue_annual_anomalies,
+            "timeseries_annual_combined": annual_combined,
+            "data_catalogue_trends_homogenized": data_catalogue_trends_homogenized,
+            "data_catalogue_calibrated_series": catalogue_calibrated_series,
+            "timeseries_trend_combined": trend_combined,
+        }
         # save CSVs
-        save_all_csvs_for_region_data_group_processing(
-            output_path_handler=output_path_handler,
-            region=region,
-            data_group=data_group,
-            data_catalogue_annual_raw=data_catalogue_annual_raw,
-            data_catalogue_trends_raw=data_catalogue_trends_raw,
-            data_catalogue_annual_homogenized=data_catalogue_annual_homogenized,
-            data_catalogue_annual_anomalies=catalogue_annual_anomalies,
-            timeseries_annual_combined=annual_combined,
-            data_catalogue_trends_homogenized=data_catalogue_trends_homogenized,
-            data_catalogue_calibrated_series=catalogue_calibrated_series,
-            timeseries_trend_combined=trend_combined,
-        )
+        save_all_csvs_for_region_data_group_processing(**output_arguments)
         # plot
         plot_all_plots_for_region_data_group_processing(
-            output_path_handler=output_path_handler,
-            region=region,
-            data_group=data_group,
-            data_catalogue_annual_raw=data_catalogue_annual_raw,
-            data_catalogue_trends_raw=data_catalogue_trends_raw,
-            data_catalogue_annual_homogenized=data_catalogue_annual_homogenized,
-            data_catalogue_annual_anomalies=catalogue_annual_anomalies,
-            timeseries_annual_combined=annual_combined,
-            data_catalogue_trends_homogenized=data_catalogue_trends_homogenized,
-            data_catalogue_calibrated_series=catalogue_calibrated_series,
-            timeseries_trend_combined=trend_combined,
+            **output_arguments,
             min_date=min_max_time_window[0] - 1,
             max_date=min_max_time_window[1] + 1,
             rgi_area_version=rgi_area_version,

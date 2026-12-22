@@ -17,8 +17,8 @@ jobs:
     secrets:
       EARTHWAVE_ADMIN_PAT: ${{ secrets.EARTHWAVE_ADMIN_PAT }}
 
-  ty:
-    name: Type check
+  python_lint:
+    name: Python lint
     runs-on: self-hosted
     container:
       image: ghcr.io/astral-sh/uv:debian
@@ -38,6 +38,9 @@ jobs:
 
       - name: Install the project
         run: uv sync --locked --dev
+
+      - name: Check Python code duplication
+        run: uv run --locked arid .
 
       - name: Run ty type checking
         run: uv run --locked ty check

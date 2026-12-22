@@ -92,7 +92,7 @@ def example_catalogue_2():
 
 
 @pytest.fixture
-def example_catalogue_filled():
+def example_catalogue_filled(svalbard_combination_data: TimeseriesData):
     data1 = TimeseriesData(
         start_dates=[2010, 2011, 2012],
         end_dates=[2011, 2012, 2018],
@@ -111,22 +111,12 @@ def example_catalogue_filled():
         data=data1,
         region=REGIONS["iceland"],
     )
-    data2 = TimeseriesData(
-        start_dates=[2010, 2011],
-        end_dates=[2011, 2012],
-        changes=np.array([3.0, 4.0]),
-        errors=np.array([0.9, 1.1]),
-        glacier_area_reference=np.array([None, None]),
-        glacier_area_observed=np.array([None, None]),
-        hydrological_correction_value=None,
-        remarks=None,
-    )
     ts2 = Timeseries(
         rgi_version=6,
         unit="mwe",
         user_group="b",
         data_group=GLAMBIE_DATA_GROUPS["combination"],
-        data=data2,
+        data=svalbard_combination_data,
         region=REGIONS["svalbard"],
     )
     return DataCatalogue.from_list([ts1, ts2])

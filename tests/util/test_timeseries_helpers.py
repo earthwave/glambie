@@ -317,40 +317,24 @@ def test_def_get_total_trend():
     assert df_trend.changes.iloc[0] == np.sum(derivative_changes)
 
 
+def _get_total_trend_for_method(changes: list[float], method: ExtractTrendsMethod) -> float | pd.DataFrame:
+    return get_total_trend(
+        [2010, 2011, 2012],
+        [2011, 2012, 2013],
+        changes,
+        return_type="value",
+        method_to_extract_trends=method,
+    )
+
+
 def test_def_get_total_trend_with_linear_regression():
-    start_dates = [2010, 2011, 2012]
-    end_dates = [2011, 2012, 2013]
     derivative_changes = [1.0, 2.0, 3.0]
-    trend_reg = get_total_trend(
-        start_dates,
-        end_dates,
-        derivative_changes,
-        return_type="value",
-        method_to_extract_trends=ExtractTrendsMethod.REGRESSION,
-    )
-    trend_sum = get_total_trend(
-        start_dates,
-        end_dates,
-        derivative_changes,
-        return_type="value",
-        method_to_extract_trends=ExtractTrendsMethod.START_VS_END,
-    )
+    trend_reg = _get_total_trend_for_method(derivative_changes, ExtractTrendsMethod.REGRESSION)
+    trend_sum = _get_total_trend_for_method(derivative_changes, ExtractTrendsMethod.START_VS_END)
     assert trend_reg == trend_sum  # changes are in a linear relationship we expect same results as total trend
     derivative_changes = [1.0, 2.0, 8.0]
-    trend_reg = get_total_trend(
-        start_dates,
-        end_dates,
-        derivative_changes,
-        return_type="value",
-        method_to_extract_trends=ExtractTrendsMethod.REGRESSION,
-    )
-    trend_sum = get_total_trend(
-        start_dates,
-        end_dates,
-        derivative_changes,
-        return_type="value",
-        method_to_extract_trends=ExtractTrendsMethod.START_VS_END,
-    )
+    trend_reg = _get_total_trend_for_method(derivative_changes, ExtractTrendsMethod.REGRESSION)
+    trend_sum = _get_total_trend_for_method(derivative_changes, ExtractTrendsMethod.START_VS_END)
     assert trend_reg != trend_sum  # changes are not in a linear relationship we expect different results as total trend
 
 

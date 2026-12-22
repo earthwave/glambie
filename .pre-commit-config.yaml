@@ -1,0 +1,88 @@
+repos:
+  - repo: local
+    hooks:
+      - id: ruff-format
+        name: ruff format
+        entry: uv run --locked ruff format
+        language: system
+        types: [python]
+
+      - id: ruff-check
+        name: ruff check
+        entry: uv run --locked ruff check --fix
+        language: system
+        types: [python]
+
+      - id: pydoclint
+        name: pydoclint
+        entry: uv run --locked pydoclint --skip-checking-short-docstrings=False --style=numpy glambie/ tests/ .github/scripts/
+        language: system
+        types: [python]
+        pass_filenames: false
+
+      - id: arid
+        name: arid
+        entry: uv run --locked arid .
+        language: system
+        types: [python]
+        pass_filenames: false
+
+      - id: import-linter
+        name: import-linter
+        entry: uv run --locked lint-imports
+        language: system
+        types: [python]
+        pass_filenames: false
+
+      - id: deptry
+        name: deptry
+        entry: uv run --locked deptry .
+        language: system
+        types: [python]
+        pass_filenames: false
+
+      - id: vulture
+        name: vulture
+        entry: uv run --locked vulture glambie tests
+        language: system
+        types: [python]
+        pass_filenames: false
+
+      - id: ty
+        name: ty check
+        entry: uv run --locked ty check
+        language: system
+        types_or: [python, pyi]
+        pass_filenames: false
+        require_serial: true
+
+      - id: ty-baseline
+        name: ty baseline
+        entry: >-
+          sh -c 'set -e; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT;
+          uv run --locked ty check --baseline "$tmp" --update-baseline;
+          if ! cmp -s ty-baseline.json "$tmp"; then
+          echo "ty baseline is outdated; run uv run --locked ty check --update-baseline and review the changes." >&2;
+          exit 1; fi'
+        language: system
+        pass_filenames: false
+        always_run: true
+
+      - id: pytest
+        name: Run unit tests with pytest
+        entry: uv run --locked pytest
+        language: system
+        types: [python]
+        pass_filenames: false
+        stages: [manual]
+
+      - id: pytest-on-commit
+        name: Optional pytest (RUN_TESTS_WITH_PREK=1)
+        entry: >-
+          sh -c 'if [ "${RUN_TESTS_WITH_PREK:-0}" = "1" ]; then exec uv run --locked pytest;
+          else echo "Pytest skipped; set RUN_TESTS_WITH_PREK=1 to run it."; fi'
+        language: system
+        pass_filenames: false
+        always_run: true
+        verbose: true
+        stages: [pre-commit]

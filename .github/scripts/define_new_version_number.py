@@ -1,7 +1,7 @@
 """
 Works out what the next version number should be and writes it to a file.
 
-The rest of the CI chain then reads this file and applies the appropriate tags and setup.py "version=" entries.
+The deployment workflow reads this file and updates the project version before building and tagging the release.
 
 Currently this script is written to use purely Python builtins and shell commands.
 A bespoke CI container might improve this in future.

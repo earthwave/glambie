@@ -4,16 +4,7 @@
 Public repository for the [Glacier Mass Balance Intercomparison Exercise (GlaMBIE)](https://glambie.org/).
 
 ## Installation
-To start with, please ensure that you have some form of [Anaconda](https://www.anaconda.com/products/distribution)
-installed (for Python 3.11). Earthwave prefers to use 
-[Miniconda](https://repo.anaconda.com/miniconda/Miniconda3-py39_4.12.0-Linux-x86_64.sh) on Linux.
-
-Next, create a new conda environment:
-
-```
-conda create --name glambie python=3.11
-conda activate glambie
-```
+GLAMBIE requires Python 3.11 or newer.
 
 ### Installation For Use (requires Google Cloud authentication)
 If you are willing to authenticate with the Google Cloud Platform, you can install this package without
@@ -52,7 +43,7 @@ pip install glambie --extra-index-url https://europe-west1-python.pkg.dev/glambi
 ```
 
 ### Installation For Development (or when Google Cloud authentication is not possible)
-To develop this package and/or install it without using the Google Cloud, you'll need to clone this repository locally.
+To develop this package and/or install it without using the Google Cloud, clone this repository locally.
 To do this, you'll need to authenticate with GitHub either using a [public / private key pair](https://docs.github.com/en/authentication/connecting-to-github-with-ssh):
 ```
 git clone git@github.com:earthwave/glambie.git
@@ -63,23 +54,14 @@ Or using a [personal access token](https://docs.github.com/en/authentication/kee
 git clone https://github.com/earthwave/glambie.git
 ```
 
-After cloning the repository, change directories into the newly created glambie folder.
-
-Note that Earthwave uses VSCode (v1.69.1 at time of writing) as our integrated development environment. Earthwave's standard VSCode environment settings are included with this repository. If you wish to use VSCode, you'll need to install the Python and Pylance plugins, and [tell VSCode to use the interpreter within the environment you've just created](https://code.visualstudio.com/docs/python/environments#_select-and-activate-an-environment).
-
-For a development install, ensure that you install all of the automated testing and linting requirements:
+After cloning the repository, change directories into the newly created glambie folder. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and sync the development environment:
 ```
-pip install -r .github/test_requirements.txt
+uv sync --locked --dev
 ```
 
-Then install this package for development:
+This creates the project environment in `.venv`, which VS Code can use as its Python interpreter. Run the tests with:
 ```
-pip install -e .
-```
-
-You should now be able to run and pass the unit tests simply by running:
-```
-pytest
+uv run --locked pytest
 ```
 
 Note that you will still need to complete the `gcloud auth` steps described in the previous section
@@ -126,6 +108,6 @@ This should happen every few years for a well-maintained package.
 * The Minor version should change when new user-facing functionality is added to the package.
 * The Build number should change whenever a bug is fixed or a small tweak is made to the package.
 
-Note that the file `full_version.txt` should *not* exist in the repository, as it is automatically generated during deployment.
+The deployment workflow generates `full_version.txt` and updates the project version with uv before building; the generated file is not committed.
 
 New releases are assigned a DOI via Zenodo.

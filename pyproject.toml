@@ -1,0 +1,61 @@
+[project]
+name = "glambie"
+version = "0.0.0"
+description = "Public software developed for the Glacier Mass Balance Intercomparison Exercise (GlaMBIE)"
+readme = "README.md"
+authors = [{ name = "Earthwave Ltd", email = "info@earthwave.co.uk" }]
+requires-python = ">=3.11"
+license = "MIT"
+dependencies = [
+    "google-cloud-storage",
+    "numpy>1.15",
+    "pandas>1.2,<=2.3.3",
+    "matplotlib>3.0",
+    "scipy>1.6",
+    "pyyaml",
+]
+
+[project.urls]
+Homepage = "https://github.com/earthwave/glambie"
+
+[dependency-groups]
+dev = [
+    "autopep8>=2.3.2",
+    "flake8>=7.3.0",
+    "flake8-bugbear>=24.12.12",
+    "flake8-builtins>=3.1.0",
+    "flake8-comprehensions>=3.17.0",
+    "flake8-pie>=0.16.0",
+    "flake8-pytest-style>=2.2.0",
+    "flake8-simplify>=0.30.0",
+    "flake8-unused-arguments>=0.0.14",
+    "pep8-naming>=0.15.1",
+    "pytest>=8.4.1",
+    "pytest-cov>=7.1.0",
+    "pytest-timeout>=2.4.0",
+    "twine>=6.2.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.12.3,<0.13.0"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+addopts = "--strict-markers --cov=glambie --cov-fail-under=30"
+testpaths = ["tests"]
+filterwarnings = ["ignore:.*distutils*:DeprecationWarning"]
+
+[tool.uv]
+package = true
+keyring-provider = "subprocess"
+
+[[tool.uv.index]]
+name = "glambie"
+url = "https://europe-west1-python.pkg.dev/glambie/pr/simple/"
+publish-url = "https://europe-west1-python.pkg.dev/glambie/pr/"
+explicit = true
+authenticate = "always"
+
+[tool.uv.build-backend]
+module-name = "glambie"
+module-root = ""

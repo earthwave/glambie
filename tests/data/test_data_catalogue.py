@@ -130,30 +130,30 @@ def test_data_catalogue_from_file():
     assert len(catalogue.datasets) == 4
 
 
+def _submission_metadata(uncertainties: tuple[str, str] | None = None) -> list[dict[str, str]]:
+    metadata = [
+        {
+            "region": "ISL",
+            "observational_source": source,
+            "lead_author_name": "Gunnar Gunnarsson",
+            "user_group": f"authors-{source}",
+            "rgi_version_select": "6.0",
+            "lead_author_date_of_birth": "May 18th 1889",
+        }
+        for source in ("altimetry", "gravimetry")
+    ]
+    if uncertainties is not None:
+        for record, uncertainty in zip(metadata, uncertainties, strict=True):
+            record["uncertainties_select"] = uncertainty
+    return metadata
+
+
 def test_data_catalogue_from_submission_system_glambie_1_format():
     with (
         patch("glambie.data.data_catalogue.fetch_all_submission_metadata_from_bucket") as mock_fetch_metadata,
         patch("glambie.data.timeseries.fetch_timeseries_dataframe_from_bucket") as mock_fetch_dataframe,
     ):
-        # return two fake metadata dicts
-        mock_fetch_metadata.return_value = [
-            {
-                "region": "ISL",
-                "observational_source": "altimetry",
-                "lead_author_name": "Gunnar Gunnarsson",
-                "user_group": "authors-altimetry",
-                "rgi_version_select": "6.0",
-                "lead_author_date_of_birth": "May 18th 1889",
-            },
-            {
-                "region": "ISL",
-                "observational_source": "gravimetry",
-                "lead_author_name": "Gunnar Gunnarsson",
-                "user_group": "authors-gravimetry",
-                "rgi_version_select": "6.0",
-                "lead_author_date_of_birth": "May 18th 1889",
-            },
-        ]
+        mock_fetch_metadata.return_value = _submission_metadata()
         # and return some fake data
         mock_fetch_dataframe.return_value = pd.DataFrame(
             {
@@ -180,27 +180,7 @@ def test_data_catalogue_from_submission_system_glambie_2_format():
         patch("glambie.data.data_catalogue.fetch_all_submission_metadata_from_bucket") as mock_fetch_metadata,
         patch("glambie.data.timeseries.fetch_timeseries_dataframe_from_bucket") as mock_fetch_dataframe,
     ):
-        # return two fake metadata dicts
-        mock_fetch_metadata.return_value = [
-            {
-                "region": "ISL",
-                "observational_source": "altimetry",
-                "lead_author_name": "Gunnar Gunnarsson",
-                "user_group": "authors-altimetry",
-                "rgi_version_select": "6.0",
-                "lead_author_date_of_birth": "May 18th 1889",
-                "uncertainties_select": "68%",
-            },
-            {
-                "region": "ISL",
-                "observational_source": "gravimetry",
-                "lead_author_name": "Gunnar Gunnarsson",
-                "user_group": "authors-gravimetry",
-                "rgi_version_select": "6.0",
-                "lead_author_date_of_birth": "May 18th 1889",
-                "uncertainties_select": "95%",
-            },
-        ]
+        mock_fetch_metadata.return_value = _submission_metadata(("68%", "95%"))
         # and return some fake data
         mock_fetch_dataframe.return_value = pd.DataFrame(
             {

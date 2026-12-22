@@ -41,3 +41,8 @@ jobs:
 
       - name: Run ty type checking
         run: uv run --locked ty check
+
+      - name: Verify ty baseline is unchanged
+        run: |
+          uv run --locked ty check --update-baseline
+          git diff --exit-code -- ty-baseline.json

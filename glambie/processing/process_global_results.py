@@ -319,7 +319,7 @@ def _validate_regional_results_for_global_combination(catalogue: DataCatalogue) 
     if not catalogue.datasets_are_same_uncertainty_level(95):
         raise ValueError("Regional results must all be sigma-2 (95%) uncertainty level before combining globally.")
     unit = catalogue.datasets[0].unit
-    if unit != "mwe" and unit.lower() != "gt":
+    if not isinstance(unit, str) or (unit != "mwe" and unit.lower() != "gt"):
         raise ValueError(f"Regional results must use mwe or Gt units; received {unit!r}.")
     if unit == "mwe" and any(not dataset.area_change_applied for dataset in catalogue.datasets):
         raise ValueError("Regional results in mwe must have area change applied before combining globally.")

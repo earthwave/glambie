@@ -16,3 +16,28 @@ jobs:
       check_short_docstrings: true
     secrets:
       EARTHWAVE_ADMIN_PAT: ${{ secrets.EARTHWAVE_ADMIN_PAT }}
+
+  ty:
+    name: Type check
+    runs-on: self-hosted
+    container:
+      image: ghcr.io/astral-sh/uv:debian
+    defaults:
+      run:
+        shell: bash -eo pipefail {0}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python
+        run: |
+          uv python install
+          python_dir=$(uv python find)
+          lib_dir="$(dirname "$python_dir")/../lib"
+          echo "LD_LIBRARY_PATH=$lib_dir:$LD_LIBRARY_PATH" >> "$GITHUB_ENV"
+          echo "PATH=$HOME/.local/bin:$PATH" >> "$GITHUB_ENV"
+
+      - name: Install the project
+        run: uv sync --locked --dev
+
+      - name: Run ty type checking
+        run: uv run --locked ty check

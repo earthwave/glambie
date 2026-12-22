@@ -31,6 +31,7 @@ dev = [
     "ruff>=0.17.6",
     "twine>=6.2.0",
     "ty>=0.0.109",
+    "vulture>=2.16",
 ]
 
 [build-system]
@@ -78,3 +79,8 @@ name = "Foundational modules do not depend on orchestration"
 type = "forbidden"
 source_modules = ["glambie.const", "glambie.util", "glambie.data"]
 forbidden_modules = ["glambie.plot", "glambie.processing", "glambie.entrypoint"]
+
+[tool.vulture]
+min_confidence = 80
+sort_by_size = true
+paths = ["glambie", "tests"]

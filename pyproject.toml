@@ -13,6 +13,7 @@ dependencies = [
     "matplotlib>3.0",
     "scipy>1.6",
     "pyyaml",
+    "python-dateutil>=2.8.2",
 ]
 
 [project.urls]
@@ -21,6 +22,7 @@ Homepage = "https://github.com/earthwave/glambie"
 [dependency-groups]
 dev = [
     "arid>=2.2.4",
+    "deptry>=0.25.1",
     "import-linter>=2.18",
     "pydoclint>=0.12.0",
     "pytest>=8.4.1",

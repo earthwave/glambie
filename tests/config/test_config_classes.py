@@ -1,57 +1,46 @@
-import os
+from pathlib import Path
 
-from glambie.config.config_classes import GlambieRunConfig
-from glambie.config.config_classes import RegionRunConfig
-from glambie.const.constants import (
-    ExtractTrendsMethod,
-    YearType,
-    SeasonalCorrectionMethod,
-)
-from glambie.const.data_groups import GLAMBIE_DATA_GROUPS, GlambieDataGroup
 import pytest
 import yaml
+
+from glambie.config.config_classes import GlambieRunConfig, RegionRunConfig
+from glambie.const.constants import (
+    ExtractTrendsMethod,
+    SeasonalCorrectionMethod,
+    YearType,
+)
+from glambie.const.data_groups import GLAMBIE_DATA_GROUPS, GlambieDataGroup
 
 
 def test_glambie_run_config_from_dict_raises_key_error():
     config_dict = {}
     with pytest.raises(KeyError):
-        GlambieRunConfig.from_params(
-            **config_dict
-        )  # empty config should raise key error
+        GlambieRunConfig.from_params(**config_dict)  # empty config should raise key error
 
 
 def test_glambie_run_config_from_file():
-    yaml_abspath = os.path.join("tests", "test_data", "configs", "test_config.yaml")
+    yaml_abspath = Path("tests/test_data/configs/test_config.yaml")
     config = GlambieRunConfig.from_yaml(yaml_abspath)
     assert isinstance(config.method_to_extract_trends, ExtractTrendsMethod)
     assert isinstance(config.seasonal_correction_method, SeasonalCorrectionMethod)
-    with open(yaml_abspath, "r") as fh:
+    with yaml_abspath.open() as fh:
         config_dict = yaml.safe_load(fh)
-        assert all(
-            isinstance(g, GlambieDataGroup) for g in config.datagroups_to_calculate
-        )
-        assert (
-            config_dict["datagroups_to_calculate"][0]
-            == config.datagroups_to_calculate[0].name
-        )
-        assert config.method_to_extract_trends == ExtractTrendsMethod(
-            config_dict["method_to_extract_trends"]
-        )
-        assert config.seasonal_correction_method == SeasonalCorrectionMethod(
-            config_dict["seasonal_correction_method"]
-        )
+        assert all(isinstance(g, GlambieDataGroup) for g in config.datagroups_to_calculate)
+        assert config_dict["datagroups_to_calculate"][0] == config.datagroups_to_calculate[0].name
+        assert config.method_to_extract_trends == ExtractTrendsMethod(config_dict["method_to_extract_trends"])
+        assert config.seasonal_correction_method == SeasonalCorrectionMethod(config_dict["seasonal_correction_method"])
 
 
 def test_glambie_run_config_regions_from_file():
-    yaml_abspath = os.path.join("tests", "test_data", "configs", "test_config.yaml")
+    yaml_abspath = Path("tests/test_data/configs/test_config.yaml")
     config = GlambieRunConfig.from_yaml(yaml_abspath)
     assert isinstance(config.regions[0].year_type, YearType)
     assert config.regions[0].seasonal_correction_dataset["user_group"] == "wgms_sine"
 
 
 def test_glambie_run_config_region_disable_data_groups_override():
-    yaml_abspath = os.path.join("tests", "test_data", "configs", "test_config.yaml")
-    with open(yaml_abspath, "r") as fh:
+    yaml_abspath = Path("tests/test_data/configs/test_config.yaml")
+    with yaml_abspath.open() as fh:
         config_dict = yaml.safe_load(fh)
 
     # Parent-level region entries can optionally disable datagroups for that specific region.
@@ -66,21 +55,21 @@ def test_glambie_run_config_region_disable_data_groups_override():
     assert svalbard_config.disable_data_groups is None
 
 
-def test_write_glambie_run_config_to_yaml(tmp_path):
-    yaml_abspath = os.path.join("tests", "test_data", "configs", "test_config.yaml")
+def test_write_glambie_run_config_to_yaml(tmp_path: Path):
+    yaml_abspath = Path("tests/test_data/configs/test_config.yaml")
     config = GlambieRunConfig.from_yaml(yaml_abspath)
     config.regions[0].disable_data_groups = [GLAMBIE_DATA_GROUPS["gravimetry"]]
     config.save_to_yaml(str(tmp_path))
 
-    parent_outfile = os.path.join(tmp_path, "0_parent.yaml")
-    assert os.path.exists(parent_outfile)
+    parent_outfile = tmp_path / "0_parent.yaml"
+    assert parent_outfile.exists()
 
     # Check a region yaml was also written out
     for region in config.regions:
-        assert os.path.exists(os.path.join(tmp_path, f"{region.region_name}.yaml"))
+        assert (tmp_path / f"{region.region_name}.yaml").exists()
 
     # Verify the raw yaml content matches the original config values
-    with open(parent_outfile, "r") as fh:
+    with parent_outfile.open() as fh:
         raw = yaml.safe_load(fh)
 
     assert raw["glambie_version"] == config.glambie_version
@@ -102,15 +91,13 @@ def test_write_glambie_run_config_to_yaml(tmp_path):
     assert "disable_data_groups" not in raw["regions"][1]
 
 
-def test_write_glambie_region_config_to_yaml(tmp_path):
-    yaml_inpath = os.path.join(
-        "tests", "test_data", "configs", "glambie-2", "test_config_svalbard.yaml"
-    )
-    yaml_outpath = os.path.join(tmp_path, "test-out-svalbard.yaml")
+def test_write_glambie_region_config_to_yaml(tmp_path: Path):
+    yaml_inpath = Path("tests/test_data/configs/glambie-2/test_config_svalbard.yaml")
+    yaml_outpath = tmp_path / "test-out-svalbard.yaml"
     config = RegionRunConfig.from_yaml(yaml_inpath)
     config.save_to_yaml(yaml_outpath)
     # check config file exists:
-    assert os.path.exists(yaml_outpath)
+    assert yaml_outpath.exists()
     # check we can read file back in:
     config_written = RegionRunConfig.from_yaml(yaml_outpath)
     # assert same attributes

@@ -1,19 +1,23 @@
+"""Combine regional results into global timeseries."""
+
 import logging
+
+import numpy as np
+import pandas as pd
+
 from glambie.config.config_classes import GlambieRunConfig
+from glambie.const.constants import YearType
+from glambie.const.data_groups import GLAMBIE_DATA_GROUPS
 from glambie.const.regions import REGIONS
 from glambie.data.data_catalogue import DataCatalogue
 from glambie.data.timeseries import Timeseries, TimeseriesData
-from glambie.const.constants import YearType
+from glambie.plot.processing_plots import plot_combination_of_regions_to_global
 from glambie.processing.path_handling import OutputPathHandler
 from glambie.processing.processing_helpers import (
     convert_datasets_to_unit_gt,
+    get_reduced_catalogue_to_date_window,
     prepare_seasonal_calibration_dataset,
 )
-from glambie.processing.processing_helpers import get_reduced_catalogue_to_date_window
-from glambie.const.data_groups import GLAMBIE_DATA_GROUPS
-from glambie.plot.processing_plots import plot_combination_of_regions_to_global
-import numpy as np
-import pandas as pd
 
 log = logging.getLogger(__name__)
 
@@ -25,7 +29,7 @@ def run_global_results(
     output_path_handler: OutputPathHandler,
 ) -> Timeseries:
     """
-    Combines all regional results into a global result
+    Combine regional results into a global result.
 
     Parameters
     ----------
@@ -44,10 +48,8 @@ def run_global_results(
         Global timeseries
     """
     log.info("Starting to combine regional results into a global results.")
-    regional_results_catalogue_homogenized = (
-        _homogenize_regional_results_to_calendar_year(
-            glambie_run_config, regional_results_catalogue, original_data_catalogue
-        )
+    regional_results_catalogue_homogenized = _homogenize_regional_results_to_calendar_year(
+        glambie_run_config, regional_results_catalogue, original_data_catalogue
     )
     # remove any dates outside config time period:
     regional_results_catalogue_homogenized = get_reduced_catalogue_to_date_window(
@@ -124,6 +126,7 @@ def run_global_results(
         for results in zip(
             regional_results_catalogue_homogenized.datasets,
             regional_results_catalogue_homogenized_gt.datasets,
+            strict=True,
         ):
             for result in results:
                 result.save_data_as_csv(
@@ -168,18 +171,14 @@ def _homogenize_regional_results_to_calendar_year(
 
     for region_config in glambie_run_config.regions:
         # step 1: get seasonal calibration dataset
-        data_catalogue = original_data_catalogue.get_filtered_catalogue(
-            region_name=region_config.region_name
-        )
+        data_catalogue = original_data_catalogue.get_filtered_catalogue(region_name=region_config.region_name)
         seasonal_calibration_dataset = prepare_seasonal_calibration_dataset(
             region_config,
             data_catalogue,
             glambie_run_config.rgi_area_version,
         )
         # step 2: homogenize to calendar year
-        data_set = regional_results_catalogue.get_filtered_catalogue(
-            region_name=region_config.region_name
-        ).datasets[0]
+        data_set = regional_results_catalogue.get_filtered_catalogue(region_name=region_config.region_name).datasets[0]
         homogenized_regional_results.append(
             data_set.shift_timeseries_to_annual_grid_with_seasonal_homogenization(
                 seasonal_calibration_dataset=seasonal_calibration_dataset,
@@ -188,61 +187,45 @@ def _homogenize_regional_results_to_calendar_year(
             )
         )
 
-    result_catalogue = DataCatalogue.from_list(homogenized_regional_results)
-    return result_catalogue
+    return DataCatalogue.from_list(homogenized_regional_results)
 
 
 def _combine_regional_results_into_global(
     regional_results_catalogue: DataCatalogue, rgi_area_version: int
 ) -> Timeseries:
     """
-    Combines all regional results into one global timeseries.
+    Combine regional results into one global timeseries.
+
     Assumes that timeseries are all in same grid and resolution temporally (e.g. calendar year) and of unit mwe or Gt.
 
     Parameters
     ----------
     regional_results_catalogue : DataCatalogue
         regional results (homogenized to the same year)
-        rgi_area_version : int
-            version of RGI area to use for area adjustment
+    rgi_area_version : int
+        version of RGI area to use for area adjustment
 
     Returns
     -------
     Timeseries
         Globally aggregated timeseries in input unit
-    """
-    assert regional_results_catalogue.datasets_are_same_unit()
-    assert regional_results_catalogue.datasets_are_same_uncertainty_level(95), (
-        "Regional results must all be sigma-2 (95%) uncertainty level before combining into global."
-    )
-    assert (
-        regional_results_catalogue.datasets[0].unit == "mwe"
-        or regional_results_catalogue.datasets[0].unit.lower() == "gt"
-    )
 
-    if regional_results_catalogue.datasets[0].unit == "mwe":
-        for ds in regional_results_catalogue.datasets:
-            assert ds.area_change_applied
+    """
+    unit = _validate_regional_results_for_global_combination(regional_results_catalogue)
 
     # merge all dataframes
-    catalogue_dfs = [
-        ds.data.as_dataframe() for ds in regional_results_catalogue.datasets
-    ]
+    catalogue_dfs = [ds.data.as_dataframe() for ds in regional_results_catalogue.datasets]
 
-    for df, ds in zip(catalogue_dfs, regional_results_catalogue.datasets):
-        if regional_results_catalogue.datasets[0].unit.lower() == "mwe":
+    for df, ds in zip(catalogue_dfs, regional_results_catalogue.datasets, strict=True):
+        if unit.lower() == "mwe":
             # make list of adjusted areas
             adjusted_areas = [
-                ds.region.get_adjusted_area(
-                    start_date, end_date, rgi_area_version=rgi_area_version
-                )
-                for start_date, end_date in zip(df["start_dates"], df["end_dates"])
+                ds.region.get_adjusted_area(start_date, end_date, rgi_area_version=rgi_area_version)
+                for start_date, end_date in zip(df["start_dates"], df["end_dates"], strict=True)
             ]
             # multiply changes and errors with area for each region
             df["changes"] = df["changes"] * adjusted_areas
-            df["errors"] = (
-                df["errors"] * adjusted_areas
-            )  # apply weighted mean error propagation
+            df["errors"] = df["errors"] * adjusted_areas  # apply weighted mean error propagation
             df["areas"] = adjusted_areas
         df["errors"] = df["errors"] ** 2  # square errors for error propagation
 
@@ -264,31 +247,25 @@ def _combine_regional_results_into_global(
     # calculate sum of changes
     mean_changes = np.array(
         df_merged_all[
-            df_merged_all.columns.intersection(
-                df_merged_all.filter(regex=("changes*")).columns.to_list()
-            )
+            df_merged_all.columns.intersection(df_merged_all.filter(regex=("changes*")).columns.to_list())
         ].sum(axis=1)
     )
     # calculate sum of areas
     total_area = np.array(
-        df_merged_all[
-            df_merged_all.columns.intersection(
-                df_merged_all.filter(regex=("areas*")).columns.to_list()
-            )
-        ].sum(axis=1)
+        df_merged_all[df_merged_all.columns.intersection(df_merged_all.filter(regex=("areas*")).columns.to_list())].sum(
+            axis=1
+        )
     )
     # apply sum and square root to (squared) errors
     mean_uncertainties = np.sqrt(
         np.array(
             df_merged_all[
-                df_merged_all.columns.intersection(
-                    df_merged_all.filter(regex=("errors*")).columns.to_list()
-                )
+                df_merged_all.columns.intersection(df_merged_all.filter(regex=("errors*")).columns.to_list())
             ].sum(axis=1)
         ).astype(np.float64)
     )
 
-    if regional_results_catalogue.datasets[0].unit.lower() == "mwe":
+    if unit.lower() == "mwe":
         # divide results in mwe my total_area
         # total_area = np.sum([ds.region.rgi6_area for ds in regional_results_catalogue.datasets])
         mean_changes = mean_changes / total_area
@@ -315,3 +292,35 @@ def _combine_regional_results_into_global(
         unit=reference_dataset_for_metadata.unit,
         uncertainty_level=reference_dataset_for_metadata.uncertainty_level,
     )
+
+
+def _validate_regional_results_for_global_combination(catalogue: DataCatalogue) -> str:
+    """Validate regional results and return their common unit.
+
+    Parameters
+    ----------
+    catalogue : DataCatalogue
+        Catalogue of regional results to validate.
+
+    Returns
+    -------
+    str
+        Common data unit.
+
+    Raises
+    ------
+    ValueError
+        If the catalogue is empty or contains incompatible units or uncertainty levels.
+    """
+    if not catalogue.datasets:
+        raise ValueError("At least one regional result is required to combine global results.")
+    if not catalogue.datasets_are_same_unit():
+        raise ValueError("Regional results must all have the same unit.")
+    if not catalogue.datasets_are_same_uncertainty_level(95):
+        raise ValueError("Regional results must all be sigma-2 (95%) uncertainty level before combining globally.")
+    unit = catalogue.datasets[0].unit
+    if unit != "mwe" and unit.lower() != "gt":
+        raise ValueError(f"Regional results must use mwe or Gt units; received {unit!r}.")
+    if unit == "mwe" and any(not dataset.area_change_applied for dataset in catalogue.datasets):
+        raise ValueError("Regional results in mwe must have area change applied before combining globally.")
+    return unit

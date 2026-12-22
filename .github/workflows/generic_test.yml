@@ -3,6 +3,9 @@ name: generic_test
 
 on:
   workflow_call:
+    secrets:
+      EARTHWAVE_ADMIN_PAT:
+        required: true
     inputs:
       package_name:
         description: "The name of the package to test."
@@ -64,28 +67,9 @@ jobs:
 
   lint:
     name: Lint
-    runs-on: self-hosted
-    container:
-      image: ghcr.io/astral-sh/uv:debian
-    defaults:
-      run:
-        shell: bash -eo pipefail {0}
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Set up Python
-        run: |
-          uv python install
-          python_dir=$(uv python find)
-          lib_dir="$(dirname "$python_dir")/../lib"
-          echo "LD_LIBRARY_PATH=$lib_dir:$LD_LIBRARY_PATH" >> "$GITHUB_ENV"
-          echo "PATH=$HOME/.local/bin:$PATH" >> "$GITHUB_ENV"
-
-      - name: Install the project
-        run: uv sync --locked --dev
-
-      - name: Run Flake8
-        run: uv run --locked flake8 glambie tests .github/scripts
+    uses: ./.github/workflows/lint.yml
+    secrets:
+      EARTHWAVE_ADMIN_PAT: ${{ secrets.EARTHWAVE_ADMIN_PAT }}
 
   build:
     name: Build distributions

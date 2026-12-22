@@ -1,43 +1,83 @@
+"""Represent, transform, and validate GlaMBIE timeseries data."""
+
 from __future__ import annotations
 
 import copy
-from dataclasses import dataclass
-from decimal import Decimal
-from decimal import getcontext
 import logging
-
-from glambie.const.data_groups import GlambieDataGroup
-from glambie.const.regions import RGIRegion
-from glambie.data.submission_system_interface import (
-    fetch_timeseries_dataframe_from_bucket,
-)
-from glambie.util.mass_height_conversions import meters_to_meters_water_equivalent
-from glambie.util.mass_height_conversions import meters_water_equivalent_to_gigatonnes
-from glambie.util.mass_height_conversions import gigatonnes_to_meters_water_equivalent
-from glambie.util.timeseries_helpers import derivative_to_cumulative, get_total_trend
-from glambie.util.timeseries_helpers import (
-    resample_derivative_timeseries_to_monthly_grid,
-)
-from glambie.util.timeseries_helpers import timeseries_as_months
-from glambie.util.timeseries_helpers import timeseries_is_monthly_grid
-from glambie.util.timeseries_helpers import get_average_trends_over_new_time_periods
-from glambie.util.date_helpers import get_years
-from glambie.util.timeseries_combination_helpers import calibrate_timeseries_with_trends
-from glambie.util.timeseries_combination_helpers import combine_calibrated_timeseries
-from glambie.const import constants
-from glambie.const.density_uncertainty import get_density_uncertainty_over_survey_period
-from glambie.const.constants import ExtractTrendsMethod
-
+from dataclasses import dataclass
+from decimal import Decimal, getcontext
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pandas as pd
 
+from glambie.const import constants
+from glambie.const.constants import ExtractTrendsMethod
+from glambie.const.density_uncertainty import get_density_uncertainty_over_survey_period
+from glambie.data.submission_system_interface import (
+    fetch_timeseries_dataframe_from_bucket,
+)
+from glambie.util.date_helpers import get_years
+from glambie.util.mass_height_conversions import (
+    gigatonnes_to_meters_water_equivalent,
+    meters_to_meters_water_equivalent,
+    meters_water_equivalent_to_gigatonnes,
+)
+from glambie.util.timeseries_combination_helpers import calibrate_timeseries_with_trends, combine_calibrated_timeseries
+from glambie.util.timeseries_helpers import (
+    derivative_to_cumulative,
+    get_average_trends_over_new_time_periods,
+    get_total_trend,
+    resample_derivative_timeseries_to_monthly_grid,
+    timeseries_as_months,
+    timeseries_is_monthly_grid,
+)
+
+if TYPE_CHECKING:
+    from glambie.const.data_groups import GlambieDataGroup
+    from glambie.const.regions import RGIRegion
+
 log = logging.getLogger(__name__)
+
+
+def _calculate_homogenized_change_and_error(
+    calibrated_data: pd.DataFrame,
+    start_date: float,
+    end_date: float,
+    new_start_date: float,
+    new_end_date: float,
+    uncertainty: float,
+) -> tuple[float | None, float | None]:
+    filtered_data = calibrated_data[
+        (calibrated_data.start_dates >= new_start_date) & (calibrated_data.end_dates <= new_end_date)
+    ]
+    if (
+        filtered_data.empty
+        or filtered_data.start_dates.min() != new_start_date
+        or filtered_data.end_dates.max() != new_end_date
+    ):
+        return None, None
+
+    new_change = filtered_data["changes"].sum()
+    cumulative_data = calibrated_data.copy()
+    cumulative_data["changes"] = cumulative_data["changes"].cumsum()
+    initial_period = cumulative_data[
+        (cumulative_data.start_dates >= start_date) & (cumulative_data.end_dates <= end_date)
+    ]
+    shifted_period = cumulative_data[
+        (cumulative_data.start_dates >= new_start_date) & (cumulative_data.end_dates <= new_end_date)
+    ]
+    delta_balance_start = abs(initial_period.changes.iloc[0] - shifted_period.changes.iloc[0])
+    delta_balance_end = abs(initial_period.changes.iloc[-1] - shifted_period.changes.iloc[-1])
+    temporal_error = constants.SEASONAL_CORRECTION_ERROR_RATIO * (delta_balance_start + delta_balance_end)
+    new_error = (uncertainty**2 + temporal_error**2) ** 0.5
+    return new_change, new_error
 
 
 @dataclass
 class TimeseriesData:
-    """Class to wrap the actual data contents of a Timeseries
+    """Wrap the data contents of a Timeseries.
+
     The timeseries data are saved containing a start and enddate for each glacier change value.
     The respective glacier change is then the change between start and end date.
     This means, that time series are used as derivatives and not as cumulative timeseries.
@@ -47,7 +87,35 @@ class TimeseriesData:
 
     For more information check the GlaMBIE Assessment Framework,
     or the data submission instructions on the GlaMBIE website.
+
+    Attributes
+    ----------
+    start_dates : np.ndarray
+        Start date of each observed change.
+    end_dates : np.ndarray
+        End date of each observed change.
+    changes : np.ndarray
+        Observed changes between start and end dates.
+    errors : np.ndarray
+        Uncertainty of each observed change.
+    remarks : np.ndarray | None
+        Optional remarks associated with observations.
+    hydrological_correction_value : np.ndarray | None
+        Optional hydrological correction values.
+    glacier_area_reference : np.ndarray | None
+        Optional reference glacier areas for GlaMBIE-1 data.
+    glacier_area_observed : np.ndarray | None
+        Optional observed glacier areas for GlaMBIE-1 data.
+    glacier_area_reference_start : np.ndarray | None
+        Optional reference glacier areas at the start of periods for GlaMBIE-2 data.
+    glacier_area_reference_end : np.ndarray | None
+        Optional reference glacier areas at the end of periods for GlaMBIE-2 data.
+    observational_coverage_percentage : np.ndarray | None
+        Optional percentage of glacier area covered by observations.
+    schema_version : str
+        Submission schema used to interpret the data.
     """
+
     # Required fields
     start_dates: np.ndarray  # start date of change observed.
     end_dates: np.ndarray  # end date of change observed.
@@ -71,58 +139,80 @@ class TimeseriesData:
 
     @property
     def min_start_date(self) -> float:
+        """Return the earliest start date."""
         return np.min(self.start_dates)
 
     @property
     def max_start_date(self) -> float:
+        """Return the latest start date."""
         return np.max(self.start_dates)
 
     @property
     def min_end_date(self) -> float:
+        """Return the earliest end date."""
         return np.min(self.end_dates)
 
     @property
     def max_end_date(self) -> float:
+        """Return the latest end date."""
         return np.max(self.end_dates)
 
     @property
     def min_change_value(self) -> float:
+        """Return the minimum finite change value."""
         finite_list = np.isfinite(self.changes)
         return np.min(self.changes[finite_list])
 
     @property
     def max_change_value(self) -> float:
+        """Return the maximum finite change value."""
         finite_list = np.isfinite(self.changes)
         return np.max(self.changes[finite_list])
 
     @property
     def min_temporal_resolution(self) -> float:
+        """Return the largest observed temporal resolution."""
         getcontext().prec = 3  # deal with floating point issues
         resolution = np.max(
-            [
-                Decimal(end) - Decimal(start)
-                for end, start in zip(self.end_dates, self.start_dates)
-            ]
+            [Decimal(end) - Decimal(start) for end, start in zip(self.end_dates, self.start_dates, strict=True)]
         )
         return float(resolution)
 
     @property
     def max_temporal_resolution(self) -> float:
+        """Return the smallest observed temporal resolution."""
         getcontext().prec = 3  # deal with floating point issues
         resolution = np.min(
-            [
-                Decimal(end) - Decimal(start)
-                for end, start in zip(self.end_dates, self.start_dates)
-            ]
+            [Decimal(end) - Decimal(start) for end, start in zip(self.end_dates, self.start_dates, strict=True)]
         )
         return float(resolution)
 
     def __len__(self) -> int:
+        """Return the number of timeseries observations.
+
+        Returns
+        -------
+        int
+            Number of observations.
+        """
         return len(self.start_dates)
 
     @classmethod
-    def from_dataframe(cls, data: pd.DataFrame, schema_version: str = "glambie1") -> "TimeseriesData":
-        """Create a TimeseriesData object from a dataframe, handling both GlaMBIE-1 and GlaMBIE-2 columns."""
+    def from_dataframe(cls, data: pd.DataFrame, schema_version: str = "glambie1") -> TimeseriesData:
+        """Create a TimeseriesData object from a dataframe.
+
+        Parameters
+        ----------
+        data : pd.DataFrame
+            Dataframe containing the timeseries observations.
+        schema_version : str
+            Submission schema used to interpret optional columns.
+
+        Returns
+        -------
+        TimeseriesData
+            Timeseries data parsed from the dataframe.
+        """
         optional_cols = [
             "glacier_area_reference",
             "glacier_area_observed",
@@ -142,7 +232,14 @@ class TimeseriesData:
             **optional_kwargs,
         )
 
-    def as_dataframe(self):
+    def as_dataframe(self) -> pd.DataFrame:
+        """Return the timeseries data as a dataframe.
+
+        Returns
+        -------
+        pd.DataFrame
+            Timeseries observations and associated metadata.
+        """
         length = len(self.changes)
         # Always-present optional cols: include as [None]*length when absent
         always_optional = [
@@ -161,23 +258,23 @@ class TimeseriesData:
             "end_dates": self.end_dates,
             "changes": self.changes,
             "errors": self.errors,
-            **{col: getattr(self, col) if getattr(self, col) is not None else [None] * length
-               for col in always_optional},
+            **{
+                col: getattr(self, col) if getattr(self, col) is not None else [None] * length
+                for col in always_optional
+            },
             # remarks has an extra length guard to handle mismatched arrays
             "remarks": self.remarks if self.remarks is not None and len(self.remarks) == length else [None] * length,
         }
         data_columns.update({col: getattr(self, col) for col in conditional_cols if getattr(self, col) is not None})
         return pd.DataFrame(data_columns)
 
-    def as_cumulative_timeseries(
-        self, zero_at_date: float | None = None
-    ) -> pd.DataFrame:
+    def as_cumulative_timeseries(self, zero_at_date: float | None = None) -> pd.DataFrame:
         """
-        Calculates the cumulative timeseries
+        Calculate the cumulative timeseries.
 
         Parameters
         ----------
-        zero_at_date : float | None, optional
+        zero_at_date : float | None
             Target date for a zero cumulative value. The value is set to zero
             at the nearest available date, so it is approximate if the target
             falls between samples. If None, the series starts at zero at its
@@ -205,89 +302,89 @@ class TimeseriesData:
             add_gaps_for_plotting=True,
         )
 
-        df_cumulative = pd.DataFrame(
-            {"dates": dates, "changes": changes, "errors": errors}
-        )
+        df_cumulative = pd.DataFrame({"dates": dates, "changes": changes, "errors": errors})
         if zero_at_date is not None:
             valid_rows = df_cumulative["changes"].notna()
-            nearest_index = (
-                df_cumulative.loc[valid_rows, "dates"] - zero_at_date
-            ).abs().idxmin()
+            nearest_index = (df_cumulative.loc[valid_rows, "dates"] - zero_at_date).abs().idxmin()
             normalisation_offset = df_cumulative.loc[nearest_index, "changes"]
             df_cumulative["changes"] -= normalisation_offset
 
         return df_cumulative
 
-    def is_cumulative_valid(self):
+    def is_cumulative_valid(self) -> bool:
         """
-        Checks if computing a cumulative time series will be valid or not.
+        Check whether computing a cumulative time series will be valid.
+
         The conditions for validity are:
         - No gaps in timeseries (i.e. for each end date there must be another start date, except for the last one)
         - No overalapping spans
 
         Returns
         -------
-        boolean
+        bool
             True if valid, False if not valid
         """
         return all(
             start_date == end_date
-            for start_date, end_date in zip(self.start_dates[1:], self.end_dates[:-1])
+            for start_date, end_date in zip(self.start_dates[1:], self.end_dates[:-1], strict=True)
         )
 
 
 class Timeseries:
-    """Class containing a data series and corresponding metadata"""
+    """Contain a data series and its corresponding metadata.
 
-    is_data_loaded = False
+    Follow either lazy loading of data files or direct data ingestion on object creation:
+
+    - If only a filename is specified, data can be loaded later with load_data().
+    - If data (a TimeseriesData object) is specified on object creation, it is ingested immediately.
+
+    Parameters
+    ----------
+    region : RGIRegion | None
+        Region for the timeseries.
+    data_group : GlambieDataGroup | None
+        Data group, such as altimetry or gravimetry.
+    data_filepath : str | None
+        CSV filepath or GCS URI; data can be loaded later if not specified.
+    data : TimeseriesData | None
+        Actual data contents of the timeseries.
+    user : str | None
+        Name of the user or participant.
+    user_group : str | None
+        Name of the participant group.
+    rgi_version : int | None
+        RGI version used, such as 6 or 7.
+    unit : str | None
+        Timeseries unit, such as m, mwe, or Gt.
+    additional_metadata : dict[str, Any] | None
+        Additional submission metadata not directly used within the study.
+    uncertainty_level : int | None
+        Uncertainty level, either 68 or 95.
+    area_change_applied : bool
+        Whether the timeseries rate has been converted using varying glacier area.
+
+    Attributes
+    ----------
+    is_data_loaded : bool
+        Whether the timeseries data have been loaded.
+    """
+
+    is_data_loaded: bool = False
 
     def __init__(
         self,
-        region: RGIRegion = None,
-        data_group: GlambieDataGroup = None,
-        data_filepath: str = None,
-        data: TimeseriesData = None,
-        user: str = None,
-        user_group: str = None,
-        rgi_version: int = None,
-        unit: str = None,
-        additional_metadata: dict = None,
+        region: RGIRegion | None = None,
+        data_group: GlambieDataGroup | None = None,
+        data_filepath: str | None = None,
+        data: TimeseriesData | None = None,
+        user: str | None = None,
+        user_group: str | None = None,
+        rgi_version: int | None = None,
+        unit: str | None = None,
+        additional_metadata: dict[str, Any] | None = None,
         uncertainty_level: int | None = None,
         area_change_applied: bool = False,
-    ):
-        """
-        Class containing meta data and data from of an individual timeseries.
-
-        Follows either lazy loading of data files OR direct data ingestion on object creation:
-            - If only filename is specified, data will not be ingested immediately,
-            it can be loaded later from the datafile with load_data()
-            - If data (TimeseriesData object) is specified on object creation, the data is ingested immediately
-
-        Parameters
-        ----------
-        region : RGIRegion, optional
-            region if timeseres, by default None
-        data_group : GlambieDataGroup, optional
-            data group, e.g. if it's altimetry or gravimetry, by default None
-        data_filepath : str, optional
-            full file path to csv, if data is not specified it can later be read with this filepath, by default None
-        data : TimeseriesData, optional
-            The actual data contents of a Timeseries, by default None
-        user : str, optional
-            name of user / participant, by default None
-        user_group : str, optional
-            name of participant group, by default None
-        rgi_version : int, optional
-            which version of rgi has been used, e.g. 6 or 7, by default None
-        unit : str, optional
-            unit the timeseries is in, e.g. m, mwe or gt, by default None
-        additional_metadata : dict, optional
-            additional metadata fields collected by the submission system, but not directly used within the study.
-        area_change_applied: bool, optional
-            A parameter storing if a timeseries rate has been converted using varying glacier area, which assumes
-            that the glacier area is not static over time.
-            If set to False, area change has not been applied yet, if set to True it has been applied, by default True
-        """
+    ) -> None:
         self.user = user
         self.user_group = user_group
         self.data_group = data_group
@@ -303,9 +400,19 @@ class Timeseries:
         self.area_change_applied = area_change_applied
 
     def load_data(self) -> TimeseriesData:
-        """Reads data into class from specified filepath or gs:// bucket URI.
+        """Read data from the specified filepath or gs:// bucket URI.
 
         If data is already loaded, returns the existing data without reloading.
+
+        Returns
+        -------
+        TimeseriesData
+            Loaded timeseries data.
+
+        Raises
+        ------
+        ValueError
+            If no data filepath is set.
         """
         if self.is_data_loaded:
             return self.data
@@ -342,7 +449,7 @@ class Timeseries:
 
     def metadata_as_dataframe(self) -> pd.DataFrame:
         """
-        Returns meta data for a timeseries dataset as a dataframe.
+        Return metadata for a timeseries dataset as a dataframe.
 
         Returns
         -------
@@ -362,9 +469,11 @@ class Timeseries:
             metadata_dict.update(self.additional_metadata)
         return pd.DataFrame(metadata_dict, index=[0])
 
-    def timeseries_is_monthly_grid(self):
+    def timeseries_is_monthly_grid(self) -> bool:
         """
-        Returns True if all values in the self.data.start_dates and self.data.end_dates are on
+        Check whether all values in the timeseries dates are on the monthly grid.
+
+        All values in the self.data.start_dates and self.data.end_dates are on
         the monthly grid defined by glambie.util.timeseries_helpers.timeseries_as_months.
         Also returns True if the resolution is not monthly, but all dates are using the monthly grid.
 
@@ -373,21 +482,22 @@ class Timeseries:
         bool
             True if in monthly grid, False otherwise.
         """
-        return timeseries_is_monthly_grid(
-            self.data.start_dates
-        ) and timeseries_is_monthly_grid(self.data.end_dates)
+        return timeseries_is_monthly_grid(self.data.start_dates) and timeseries_is_monthly_grid(self.data.end_dates)
 
     def timeseries_is_annual_grid(
-        self, year_type: constants.YearType = constants.YearType.CALENDAR
-    ):
+        self,
+        year_type: constants.YearType = constants.YearType.CALENDAR,
+    ) -> bool:
         """
-        Returns True if all values in the self.data.start_dates and self.data.end_dates are on
+        Check whether all values in the timeseries dates are on the annual grid.
+
+        All values in the self.data.start_dates and self.data.end_dates are on
         the annual grid (e.g. 2010.0 would be on annual calendar year grid, 2010.1 would not)
         Also returns Trues if the resolution is not annual, but all dates are using the annual grid.
 
         Parameters
         ----------
-        year_type : constants.YearType, optional
+        year_type : constants.YearType
             annual grid to which the timeseries will be homogenized to, options are 'calendar', 'glaciological'
             by default "calendar"
 
@@ -407,7 +517,7 @@ class Timeseries:
 
     def copy(self) -> Timeseries:
         """
-        Returns a deep copy of itself
+        Return a deep copy of the timeseries.
 
         Returns
         -------
@@ -416,9 +526,9 @@ class Timeseries:
         """
         return copy.deepcopy(self)
 
-    def save_data_as_csv(self, csv_outpath: str):
+    def save_data_as_csv(self, csv_outpath: str) -> None:
         """
-        Saves out the timeseries data as CSV.
+        Save the timeseries data as CSV.
 
         Parameters
         ----------
@@ -429,11 +539,9 @@ class Timeseries:
         df_data.dropna(how="all", axis=1, inplace=True)  # drop empty columns
         df_data.to_csv(csv_outpath, index=False)
 
-    def convert_timeseries_uncertainty_level(
-        self, target_uncertainty_level: int
-    ) -> Timeseries:
+    def convert_timeseries_uncertainty_level(self, target_uncertainty_level: int) -> Timeseries:
         """
-        Converts uncertainty values between sigma-1 (68%) and sigma-2 (95%).
+        Convert uncertainty values between sigma-1 (68%) and sigma-2 (95%).
 
         Parameters
         ----------
@@ -470,9 +578,10 @@ class Timeseries:
         density_of_ice: float = constants.DENSITY_OF_ICE_KG_PER_M3,
     ) -> Timeseries:
         """
-        Converts a Timeseries object to the unit of meters water equivalent.
+        Convert the Timeseries object to meters water equivalent.
+
         Errors are calculated using different density uncertainties depending on time resolution of timeseries.
-        Returns a copy of itself with the converted glacier changes.
+        Return a copy with the converted glacier changes.
 
         Parameters
         ----------
@@ -480,9 +589,9 @@ class Timeseries:
             The version of RGI glacier masks to be used to determine the glacier area within the region,
             Only used when converting from gigatonnes to mwe
             Current options are 6 or 7
-        density_of_water: float, optional
+        density_of_water : float
             The density of water in Gt per m3, by default constants.DENSITY_OF_WATER_KG_PER_M3
-        density_of_ice : float, optional
+        density_of_ice : float
             The density of ice in Gt per m3, by default constants.DENSITY_OF_ICE_KG_PER_M3
 
 
@@ -498,85 +607,64 @@ class Timeseries:
         """
         if self.unit == "mwe":  # no conversion needed as already in mwe
             return self.copy()
-        else:
-            object_copy = self.copy()
-            object_copy.unit = "mwe"
-            if str.lower(self.unit) == "m":
-                object_copy.data.changes = np.array(
-                    meters_to_meters_water_equivalent(
-                        object_copy.data.changes,
-                        density_of_water=density_of_water,
-                        density_of_ice=density_of_ice,
-                    )
+        object_copy = self.copy()
+        object_copy.unit = "mwe"
+        if str.lower(self.unit) == "m":
+            object_copy.data.changes = np.array(
+                meters_to_meters_water_equivalent(
+                    object_copy.data.changes,
+                    density_of_water=density_of_water,
+                    density_of_ice=density_of_ice,
                 )
-                # Uncertainties
-                # First, convert elevation change error in m to mwe
-                object_copy.data.errors = np.array(
-                    meters_to_meters_water_equivalent(
-                        object_copy.data.errors,
-                        density_of_water=density_of_water,
-                        density_of_ice=density_of_ice,
-                    )
+            )
+            # Uncertainties
+            # First, convert elevation change error in m to mwe
+            object_copy.data.errors = np.array(
+                meters_to_meters_water_equivalent(
+                    object_copy.data.errors,
+                    density_of_water=density_of_water,
+                    density_of_ice=density_of_ice,
                 )
-                # Second, include density uncertainty in error
-                density_unc = get_density_uncertainty_over_survey_period(
-                    self.data.max_temporal_resolution
+            )
+            # Second, include density uncertainty in error
+            density_unc = get_density_uncertainty_over_survey_period(self.data.max_temporal_resolution)
+            df = object_copy.data.as_dataframe()
+            # also see formula in Glambie Assessment Algorithm document, section 5.2 Homogenization of data
+            errors_mwe = df.changes.abs() * ((df.errors / df.changes) ** 2 + (density_unc / density_of_ice) ** 2) ** 0.5
+            object_copy.data.errors = np.array(errors_mwe)
+            return object_copy
+        if str.lower(self.unit) == "gt":
+            # get area
+            glacier_area = getattr(self.region, f"rgi{rgi_area_version!s}_area")
+            # convert uncertainties
+            # First remove area uncertainty
+            # area_unc is calculated as a % of the total area. % can be defined individually per region.
+            area_unc = glacier_area * self.region.area_uncertainty_percentage
+            errors_area_unc_removed = np.abs(  # inverting the formula from glambie ATBD
+                object_copy.data.changes
+                * np.abs(
+                    object_copy.data.errors**2 * glacier_area**2 - np.abs(object_copy.data.changes) ** 2 * area_unc**2
                 )
-                df = object_copy.data.as_dataframe()
-                # also see formula in Glambie Assessment Algorithm document, section 5.2 Homogenization of data
-                errors_mwe = (
-                    df.changes.abs()
-                    * (
-                        (df.errors / df.changes) ** 2
-                        + (density_unc / density_of_ice) ** 2
-                    )
-                    ** 0.5
+                ** 0.5
+            ) / (np.abs(object_copy.data.changes) * glacier_area)
+            # Second, convert errors to mwe
+            object_copy.data.errors = np.array(
+                gigatonnes_to_meters_water_equivalent(
+                    errors_area_unc_removed,
+                    glacier_area,
+                    density_of_water=density_of_water,
                 )
-                object_copy.data.errors = np.array(errors_mwe)
-                return object_copy
-            elif str.lower(self.unit) == "gt":
-                # get area
-                glacier_area = getattr(
-                    self.region, "rgi{}_area".format(str(rgi_area_version))
+            )
+            # convert changes
+            object_copy.data.changes = np.array(
+                gigatonnes_to_meters_water_equivalent(
+                    object_copy.data.changes,
+                    glacier_area,
+                    density_of_water=density_of_water,
                 )
-                # convert uncertainties
-                # First remove area uncertainty
-                # area_unc is calculated as a % of the total area. % can be defined individually per region.
-                area_unc = glacier_area * self.region.area_uncertainty_percentage
-                errors_area_unc_removed = (
-                    np.abs(  # inverting the formula from glambie ATBD
-                        object_copy.data.changes
-                        * np.abs(
-                            object_copy.data.errors**2 * glacier_area**2
-                            - np.abs(object_copy.data.changes) ** 2 * area_unc**2
-                        )
-                        ** 0.5
-                    )
-                    / (np.abs(object_copy.data.changes) * glacier_area)
-                )
-                # Second, convert errors to mwe
-                object_copy.data.errors = np.array(
-                    gigatonnes_to_meters_water_equivalent(
-                        errors_area_unc_removed,
-                        glacier_area,
-                        density_of_water=density_of_water,
-                    )
-                )
-                # convert changes
-                object_copy.data.changes = np.array(
-                    gigatonnes_to_meters_water_equivalent(
-                        object_copy.data.changes,
-                        glacier_area,
-                        density_of_water=density_of_water,
-                    )
-                )
-                return object_copy
-            else:
-                raise NotImplementedError(
-                    "Conversion to mwe not implemented yet for Timeseries with unit '{}'".format(
-                        self.unit
-                    )
-                )
+            )
+            return object_copy
+        raise NotImplementedError(f"Conversion to mwe not implemented yet for Timeseries with unit '{self.unit}'")
 
     def convert_timeseries_to_unit_gt(
         self,
@@ -584,14 +672,16 @@ class Timeseries:
         density_of_water: float = constants.DENSITY_OF_WATER_KG_PER_M3,
     ) -> Timeseries:
         """
-        Converts a Timeseries object to the unit of Gigatonnes.
-        Returns a copy of itself with the converted glacier changes.
+        Convert the Timeseries object to Gigatonnes.
+
+        Return a copy with the converted glacier changes.
+
         Parameters
         ----------
         rgi_area_version: int
             The version of RGI glacier masks to be used to determine the glacier area within the region,
             Current options are 6 or 7
-        density_of_water: float, optional
+        density_of_water : float
             The density of water in Gt per m3, by default constants.DENSITY_OF_WATER_KG_PER_M3
 
         Returns
@@ -610,19 +700,17 @@ class Timeseries:
             to Gigatonnes. For more information refer to the GlaMBIE algorithm description document section 4.3.
         """
         if self.area_change_applied:
-            raise ValueError(
-                "Cannot convert dataset to Gt. Area change needs to be removed first."
-            )
+            raise ValueError("Cannot convert dataset to Gt. Area change needs to be removed first.")
 
         # get area
-        glacier_area = getattr(self.region, "rgi{}_area".format(str(rgi_area_version)))
+        glacier_area = getattr(self.region, f"rgi{rgi_area_version!s}_area")
 
         object_copy = self.copy()
         object_copy.unit = "Gt"
 
         if str.lower(self.unit) == "gt":  # no conversion needed as already in gt
             return self.copy()
-        elif str.lower(self.unit) == "mwe":
+        if str.lower(self.unit) == "mwe":
             object_copy.data.changes = np.array(
                 meters_water_equivalent_to_gigatonnes(
                     self.data.changes,
@@ -632,9 +720,7 @@ class Timeseries:
             )
             # variables for uncertainty calculation
             # area_unc is calculated as a % of the total area. % can be defined individually per region.
-            area_unc = (
-                glacier_area * self.region.area_uncertainty_percentage
-            )  # use individual glacier area unc
+            area_unc = glacier_area * self.region.area_uncertainty_percentage  # use individual glacier area unc
             area = glacier_area
 
             # Uncertainties
@@ -649,31 +735,22 @@ class Timeseries:
             # Second, include area uncertainty in uncertainty
             df = object_copy.data.as_dataframe()
             # also see formula in Glambie Assessment Algorithm document, section 5.2 Homogenization of data
-            uncertainties_gt = (
-                df.changes.abs()
-                * ((df.errors / df.changes) ** 2 + (area_unc / area) ** 2) ** 0.5
-            )
+            uncertainties_gt = df.changes.abs() * ((df.errors / df.changes) ** 2 + (area_unc / area) ** 2) ** 0.5
             object_copy.data.errors = np.array(uncertainties_gt)
             return object_copy
-        else:
-            raise NotImplementedError(
-                "Conversion to Gt not implemented yet for Timeseries with unit '{}'".format(
-                    self.unit
-                )
-            )
+        raise NotImplementedError(f"Conversion to Gt not implemented yet for Timeseries with unit '{self.unit}'")
 
-    def apply_or_remove_area_change(
-        self, rgi_area_version: int, apply_area_change: bool = True
-    ) -> Timeseries:
+    def apply_or_remove_area_change(self, rgi_area_version: int, apply_area_change: bool = True) -> Timeseries:
         """
-        Applies or removes a changing area to observed changes.
-        Returns a copy of itself with the converted timeseries.
+        Apply or remove a changing area from observed changes.
+
+        Return a copy with the converted timeseries.
 
         Parameters
         ----------
         rgi_area_version : int
             version of RGI used for area change
-        apply_area_change : bool, optional
+        apply_area_change : bool
             Describes if the area change should be applied or removed
             If set to False, the area change is removed rather than applied, by default True
 
@@ -685,27 +762,17 @@ class Timeseries:
         Raises
         ------
         ValueError
-            When units are not either 'm' or 'mwe'
-        ValueError
-            When trying to apply area change on a dataset where it's already applied
-        ValueError
-            When trying to remove area change on a dataset where it's not already applied
+            If units are not 'm' or 'mwe', or if area change is already applied or not applied as required.
         """
         if self.unit not in ["mwe", "m"]:
-            raise ValueError(
-                "Area change should only be applied/removed to 'm' or 'mwe'."
-            )
+            raise ValueError("Area change should only be applied/removed to 'm' or 'mwe'.")
         if self.area_change_applied and apply_area_change:
-            raise ValueError(
-                "Area change is already applied to current dataset. Cannot be applied again."
-            )
+            raise ValueError("Area change is already applied to current dataset. Cannot be applied again.")
         if not self.area_change_applied and not apply_area_change:
-            raise ValueError(
-                "Area change is not applied to current dataset. Cannot be removed."
-            )
+            raise ValueError("Area change is not applied to current dataset. Cannot be removed.")
 
         # get area
-        glacier_area = getattr(self.region, "rgi{}_area".format(str(rgi_area_version)))
+        glacier_area = getattr(self.region, f"rgi{rgi_area_version!s}_area")
 
         object_copy = self.copy()
         # conversion with area change
@@ -714,27 +781,24 @@ class Timeseries:
 
         df = self.data.as_dataframe()
         for start_date, end_date, change in zip(
-            df["start_dates"], df["end_dates"], df["changes"]
+            df["start_dates"],
+            df["end_dates"],
+            df["changes"],
+            strict=True,
         ):
-            adjusted_area = self.region.get_adjusted_area(
-                start_date, end_date, rgi_area_version=rgi_area_version
-            )
+            adjusted_area = self.region.get_adjusted_area(start_date, end_date, rgi_area_version=rgi_area_version)
             if apply_area_change:
                 adjusted_changes.append(glacier_area / adjusted_area * change)
             else:  # remove change
                 adjusted_changes.append(change / (glacier_area / adjusted_area))
             adjusted_areas.append(adjusted_area)
         object_copy.data.changes = np.array(adjusted_changes)
-        object_copy.area_change_applied = (
-            apply_area_change  # store if has been applied or not
-        )
+        object_copy.area_change_applied = apply_area_change  # store if has been applied or not
         return object_copy
 
-    def reduce_to_date_window(
-        self, start_date: float, end_date: float, date_window_is_gap: bool = False
-    ) -> Timeseries:
+    def reduce_to_date_window(self, start_date: float, end_date: float, date_window_is_gap: bool = False) -> Timeseries:
         """
-        Filter timeseries by start and end date
+        Filter the timeseries by start and end dates.
 
         Parameters
         ----------
@@ -756,26 +820,23 @@ class Timeseries:
         object_copy = self.copy()
         df = object_copy.data.as_dataframe()
         if date_window_is_gap:  # remove values between start and end date
-            df = df[
-                ~((df.end_dates <= end_date) & (df.start_dates >= start_date))
-            ].reset_index(drop=True)
+            df = df[~((df.end_dates <= end_date) & (df.start_dates >= start_date))].reset_index(drop=True)
         else:  # remove values smaller than start date or larger than end date
-            df = df[
-                ((df.end_dates <= end_date) & (df.start_dates >= start_date))
-            ].reset_index(drop=True)
+            df = df[((df.end_dates <= end_date) & (df.start_dates >= start_date))].reset_index(drop=True)
         object_copy.data = TimeseriesData(
             start_dates=np.array(df["start_dates"]),
             end_dates=np.array(df["end_dates"]),
             changes=np.array(df["changes"]),
-            errors=np.array(df["errors"])
+            errors=np.array(df["errors"]),
         )
 
         return object_copy
 
     def convert_timeseries_to_monthly_grid(self) -> Timeseries:
         """
-        Converts a Timeseries object to follow the monthly grid. Two different approaches are used depending on
-        time resolution of the timeseries:
+        Convert the Timeseries object to follow the monthly grid.
+
+        Use two different approaches depending on the time resolution of the timeseries:
 
         1.) Resolution over half a year: Timeseries is shifted to the closest month within the monthly grid
             This method cannot be applied for monthly resolution as it may lead to empty months.
@@ -788,26 +849,16 @@ class Timeseries:
         """
         # make a deep copy of itself
         object_copy = self.copy()
-        if (
-            not self.timeseries_is_monthly_grid()
-        ):  # if already in monthly grid there is no need to convert
+        if not self.timeseries_is_monthly_grid():  # if already in monthly grid there is no need to convert
             # check resolution
-            if (
-                self.data.max_temporal_resolution >= 11 / 12
-            ):  # resolution around a year: shift to closest month
-                start_dates = timeseries_as_months(
-                    self.data.start_dates, downsample_to_month=False
-                )
-                end_dates = timeseries_as_months(
-                    self.data.end_dates, downsample_to_month=False
-                )
+            if self.data.max_temporal_resolution >= 11 / 12:  # resolution around a year: shift to closest month
+                start_dates = timeseries_as_months(self.data.start_dates, downsample_to_month=False)
+                end_dates = timeseries_as_months(self.data.end_dates, downsample_to_month=False)
                 object_copy.data.start_dates = np.array(start_dates)
                 object_copy.data.end_dates = np.array(end_dates)
             else:  # resolution a year: resample timeseries to monthly grid
-                start_dates, end_dates, changes = (
-                    resample_derivative_timeseries_to_monthly_grid(
-                        self.data.start_dates, self.data.end_dates, self.data.changes
-                    )
+                start_dates, end_dates, changes = resample_derivative_timeseries_to_monthly_grid(
+                    self.data.start_dates, self.data.end_dates, self.data.changes
                 )
                 # resample uncertainties
                 _, _, errors = resample_derivative_timeseries_to_monthly_grid(
@@ -818,7 +869,7 @@ class Timeseries:
                     start_dates=np.array(start_dates),
                     end_dates=np.array(end_dates),
                     changes=np.array(changes),
-                    errors=np.array(errors)
+                    errors=np.array(errors),
                 )
 
         return object_copy  # return copy of itself
@@ -827,12 +878,14 @@ class Timeseries:
         self, year_type: constants.YearType = constants.YearType.CALENDAR
     ) -> Timeseries:
         """
-        Converts a timeseries to annual trends. Note that this assumes that the timeseries is already using the annual
+        Convert a timeseries to annual trends.
+
+        This assumes that the timeseries is already using the annual
         grid for resolutions >= 1 year and the monthly grid for resolutions <= 1 year.
 
         Parameters
         ----------
-        year_type : constants.YearType, optional
+        year_type : constants.YearType
             annual grid to which the timeseries will be homogenized to, options are 'calendar', 'glaciological'
             by default "calendar"
 
@@ -844,15 +897,11 @@ class Timeseries:
         Raises
         ------
         ValueError
-            Thrown if timeseries is not on monthly grid.
-        ValueError
-            Thrown for resolutions > 1 year if timeseries is not on annual grid.
+            If the timeseries is not on the required monthly or annual grid.
         """
         # Check if on monthly grid. if not throw an exception
         if not self.timeseries_is_monthly_grid():
-            raise ValueError(
-                "Timeseries needs to be converted to monthly grid before performing this operation."
-            )
+            raise ValueError("Timeseries needs to be converted to monthly grid before performing this operation.")
 
         if year_type == constants.YearType.CALENDAR:
             year_start = 0
@@ -914,7 +963,8 @@ class Timeseries:
                 # add annual trend times number of years to the new changes
                 new_changes.extend([annual_trend for _ in range(int(time_period))])
                 new_uncertainties.extend([annual_unc for _ in range(int(time_period))])
-            assert len(new_changes) == len(new_start_dates) == len(new_end_dates)
+            if not len(new_changes) == len(new_start_dates) == len(new_end_dates):
+                raise ValueError("The annual trend arrays have inconsistent lengths.")
             object_copy.data.start_dates = np.array(new_start_dates)
             object_copy.data.end_dates = np.array(new_end_dates)
             object_copy.data.changes = np.array(new_changes)
@@ -929,9 +979,13 @@ class Timeseries:
         method_to_extract_trends: ExtractTrendsMethod = ExtractTrendsMethod.START_VS_END,
     ) -> Timeseries:
         """
-        Converts a timeseries to a longterm trend.
+        Convert a timeseries to a longterm trend.
+
         The calculated longterm trend will be the overall trend from min(start_dates) to max(end_dates)).
-        method_to_extract_trends: ExtractTrendsMethod:
+
+        Parameters
+        ----------
+        method_to_extract_trends : ExtractTrendsMethod
             method as to how the long-term trends are extracted from a high resolution (e.g. monthly) timeseries
             trends can be calculated as end_date minus start_date (i.e. mean of non-cumulative changes)
             or calculated using a linear regression
@@ -964,7 +1018,7 @@ class Timeseries:
             start_dates=np.array(trend["start_dates"]),
             end_dates=np.array(trend["end_dates"]),
             changes=np.array(trend["changes"]),
-            errors=np.array([trend_errors])
+            errors=np.array([trend_errors]),
         )
 
         return object_copy  # return copy of itself
@@ -976,7 +1030,8 @@ class Timeseries:
         p_value: int = 0,
     ) -> Timeseries:
         """
-        Converts a timeseries to a specific annual grid using seasonal homogenization.
+        Shift a timeseries to a specific annual grid using seasonal homogenization.
+
         A high resolution timeseries with seasonal information is used to 'shift' and correct the current
         timesteps to the desired annual grid (e.g. calendar or glaciological).
 
@@ -986,10 +1041,10 @@ class Timeseries:
         ----------
         seasonal_calibration_dataset : Timeseries
             High resolution dataset to be used for calibration
-        year_type : constants.YearType, optional
+        year_type : constants.YearType
             annual grid to which the timeseries will be homogenized to, options are 'calendar', 'glaciological'
             by default "calendar"
-        p_value : int, optional
+        p_value : int
             p value for distance weight during seasonal homogenization,
             by default 0, meaning that no distance weight is applied
 
@@ -1003,26 +1058,17 @@ class Timeseries:
         Raises
         ------
         ValueError
-            Thrown if timeseries is not on monthly grid.
-        ValueError
-            Thrown if calibration dataset is not on monthly grid.
-        ValueError
-            Thrown if timeseries resolution below a year.
+            If either timeseries is not on the monthly grid, resolution is below a year, or units differ.
         """
         # first some checks if inputs area valid
         if not self.timeseries_is_monthly_grid():
-            raise ValueError(
-                "Timeseries needs to be converted to monthly grid before performing this operation."
-            )
+            raise ValueError("Timeseries needs to be converted to monthly grid before performing this operation.")
         if not seasonal_calibration_dataset.timeseries_is_monthly_grid():
             raise ValueError(
-                "Seasonal calibration dataset needs to be converted to monthly grid"
-                "before performing this operation."
+                "Seasonal calibration dataset needs to be converted to monthly gridbefore performing this operation."
             )
         if self.data.max_temporal_resolution < 1:
-            raise ValueError(
-                "Resolution of timeseries is below a year. No seasonal homogenization possible."
-            )
+            raise ValueError("Resolution of timeseries is below a year. No seasonal homogenization possible.")
         if not self.unit == seasonal_calibration_dataset.unit:
             raise ValueError(
                 "Seasonal calibration dataset and dataset unit should be the same, however "
@@ -1035,9 +1081,7 @@ class Timeseries:
             year_start = self.region.glaciological_year_start
 
         object_copy = self.copy()
-        if not self.timeseries_is_annual_grid(
-            year_type=year_type
-        ):  # if already annual then no need to homogenize
+        if not self.timeseries_is_annual_grid(year_type=year_type):  # if already annual then no need to homogenize
             # 1) calibrate calibration series with trends from timeseries
             calibrated_s, dist_mat = calibrate_timeseries_with_trends(
                 self.data.as_dataframe(),
@@ -1058,9 +1102,7 @@ class Timeseries:
                 }
             )
             # 3) remove nan values where timeseries didn't cover
-            df_mean_calibrated = df_mean_calibrated[
-                ~df_mean_calibrated.isna()
-            ].reset_index()
+            df_mean_calibrated = df_mean_calibrated[~df_mean_calibrated.isna()].reset_index()
 
             # 4) read out homogenized values
             # get desired annual grid, buffer 2 years to work with start and end dates and include rounded years
@@ -1072,71 +1114,22 @@ class Timeseries:
             )[0]
             new_start_dates, new_end_dates, new_changes, new_errors = [], [], [], []
             for start_date, end_date, error in zip(
-                self.data.start_dates, self.data.end_dates, self.data.errors
+                self.data.start_dates,
+                self.data.end_dates,
+                self.data.errors,
+                strict=True,
             ):
                 # get dates from annual grid
                 new_start_date = annual_grid[np.abs(annual_grid - start_date).argmin()]
                 new_end_date = annual_grid[np.abs(annual_grid - end_date).argmin()]
-                # read the new changes from the calibrated timeseries
-                df_filtered_year = df_mean_calibrated[
-                    (df_mean_calibrated.start_dates >= new_start_date)
-                    & (df_mean_calibrated.end_dates <= new_end_date)
-                ]
-                # handle case when timeseries is outside the calibration timeseries
-                if df_filtered_year.shape[0] == 0:
-                    new_change = None
-                    new_error = None
-                else:  # this case tests if we actually cover the full period or only part of the period
-                    if (
-                        df_filtered_year.start_dates.min() == new_start_date
-                        and df_filtered_year.end_dates.max() == new_end_date
-                    ):
-                        new_change = df_filtered_year["changes"].sum()
-
-                        # CALCULATE ERROR
-                        # 1 calculate temporal homogenization error
-                        # make cumulative timeseries of calibrated high resolution dataset for start and end balances
-                        df_mean_calibrated_cumulative = df_mean_calibrated.copy()
-                        df_mean_calibrated_cumulative.changes = (
-                            df_mean_calibrated.changes.cumsum()
-                        )
-                        df_filtered_year_cum_initial_dates = (
-                            df_mean_calibrated_cumulative[
-                                (
-                                    df_mean_calibrated_cumulative.start_dates
-                                    >= start_date
-                                )
-                                & (df_mean_calibrated_cumulative.end_dates <= end_date)
-                            ]
-                        )
-                        df_filtered_year_cum_new_dates = df_mean_calibrated_cumulative[
-                            (
-                                df_mean_calibrated_cumulative.start_dates
-                                >= new_start_date
-                            )
-                            & (df_mean_calibrated_cumulative.end_dates <= new_end_date)
-                        ]
-                        # temporal error is 0.5 * (|delta_B_start_date| + |delta_B_end_date|)
-                        # For more info see glambie Assessment Algorithm Document
-                        # i.e. the correction at start and end date
-                        delta_balance_start = abs(
-                            df_filtered_year_cum_initial_dates.changes.iloc[0]
-                            - df_filtered_year_cum_new_dates.changes.iloc[0]
-                        )
-                        delta_balance_end = abs(
-                            df_filtered_year_cum_initial_dates.changes.iloc[-1]
-                            - df_filtered_year_cum_new_dates.changes.iloc[-1]
-                        )
-                        error_temp = constants.SEASONAL_CORRECTION_ERROR_RATIO * (
-                            delta_balance_start + delta_balance_end
-                        )
-
-                        # 2. combine errors assuming random error propagation
-                        new_error = (error**2 + error_temp**2) ** 0.5
-
-                    else:
-                        new_change = None
-                        new_error = None
+                new_change, new_error = _calculate_homogenized_change_and_error(
+                    df_mean_calibrated,
+                    start_date,
+                    end_date,
+                    new_start_date,
+                    new_end_date,
+                    error,
+                )
 
                 # Append
                 new_changes.append(new_change)
@@ -1151,9 +1144,7 @@ class Timeseries:
             object_copy.data.errors = np.array(new_errors)
 
             # remove nan values
-            df_nan_removed = object_copy.data.as_dataframe()[
-                ~object_copy.data.as_dataframe()["changes"].isna()
-            ]
+            df_nan_removed = object_copy.data.as_dataframe()[~object_copy.data.as_dataframe()["changes"].isna()]
             object_copy.data.start_dates = np.array(df_nan_removed["start_dates"])
             object_copy.data.end_dates = np.array(df_nan_removed["end_dates"])
             object_copy.data.changes = np.array(df_nan_removed["changes"])
@@ -1165,8 +1156,10 @@ class Timeseries:
         self, year_type: constants.YearType = constants.YearType.CALENDAR
     ) -> Timeseries:
         """
-        Shifts a timeseries to a desired annual grid (e.g. calendar or glaciological) by simply changing start and
-        end date to the closest annual values and adapting the change rate proportionally to the new period length.
+        Shift a timeseries to a desired annual grid (e.g. calendar or glaciological).
+
+        Change start and end dates to the closest annual values and adapt the change rate proportionally to the new
+        period length.
 
         This is used in the same cases as seasonal homogenization, but is a much simpler approach.
 
@@ -1174,7 +1167,7 @@ class Timeseries:
 
         Parameters
         ----------
-        year_type : constants.YearType, optional
+        year_type : constants.YearType
             annual grid to which the timeseries will be homogenized to, options are 'calendar', 'glaciological'
             by default "calendar"
 
@@ -1192,9 +1185,7 @@ class Timeseries:
             some margin). In that case the operation cannot be performed.
         """
         if self.data.max_temporal_resolution < 11 / 12:
-            raise ValueError(
-                "Resolution of timeseries is higher than a year. Operation not possible."
-            )
+            raise ValueError("Resolution of timeseries is higher than a year. Operation not possible.")
 
         if year_type == constants.YearType.CALENDAR:
             year_start = 0
@@ -1202,9 +1193,7 @@ class Timeseries:
             year_start = self.region.glaciological_year_start
 
         object_copy = self.copy()
-        if not self.timeseries_is_annual_grid(
-            year_type=year_type
-        ):  # if already annual then no need to homogenize
+        if not self.timeseries_is_annual_grid(year_type=year_type):  # if already annual then no need to homogenize
             # get desired annual grid, buffer 3 years to work with start and end dates and include rounded years
             annual_grid = get_years(
                 year_start,
@@ -1218,6 +1207,7 @@ class Timeseries:
                 self.data.end_dates,
                 self.data.changes,
                 self.data.errors,
+                strict=True,
             ):
                 # get closest dates from annual grid
                 new_start_date = annual_grid[np.abs(annual_grid - start_date).argmin()]
@@ -1227,9 +1217,7 @@ class Timeseries:
                 period_length_new = new_end_date - new_start_date
 
                 # calculate pro rata change and extend to new period length
-                new_changes.append(
-                    float(change / period_length_old * period_length_new)
-                )
+                new_changes.append(float(change / period_length_old * period_length_new))
                 new_errors.append(float(error / period_length_old * period_length_new))
                 new_start_dates.append(float(new_start_date))
                 new_end_dates.append(float(new_end_date))

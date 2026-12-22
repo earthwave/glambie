@@ -1,41 +1,39 @@
+"""Run the GlaMBIE assessment across configured regions."""
+
 import logging
+
 from glambie.config.config_classes import GlambieRunConfig
 from glambie.data.data_catalogue import DataCatalogue
-from glambie.processing.process_regional_results import (
-    run_one_region,
-    combine_within_one_region,
-)
-from glambie.processing.process_regional_results import (
-    convert_and_save_one_region_to_gigatonnes,
-)
 from glambie.processing.path_handling import OutputPathHandler
 from glambie.processing.process_global_results import run_global_results
-from typing import Tuple
-
+from glambie.processing.process_regional_results import (
+    combine_within_one_region,
+    convert_and_save_one_region_to_gigatonnes,
+    run_one_region,
+)
 from glambie.util.version_helpers import get_glambie_bucket_name
 
 log = logging.getLogger(__name__)
 
 
 def run_glambie_assessment(
-    glambie_run_config: GlambieRunConfig, output_path_handler: OutputPathHandler
-):
+    glambie_run_config: GlambieRunConfig,
+    output_path_handler: OutputPathHandler | None,
+) -> None:
     """
-    Runs the glambie assessment algorithm
+    Run the GlaMBIE assessment algorithm.
 
     Parameters
     ----------
     glambie_run_config : GlambieRunConfig
         Glambie run config object, which specifies the run parameters
-    output_path_handler : OutputPathHandler
+    output_path_handler : OutputPathHandler | None
         Run output handler. If None, no plots/csvs etc. will be saved out.
     """
     glambie_bucket_name = get_glambie_bucket_name(glambie_run_config.glambie_version)
     # save out configs
     if output_path_handler is not None:
-        glambie_run_config.save_to_yaml(
-            output_path_handler.get_config_output_folder_path()
-        )
+        glambie_run_config.save_to_yaml(output_path_handler.get_config_output_folder_path())
 
     # load catalogue
     data_catalogue_original = DataCatalogue.from_glambie_submission_system(glambie_bucket_name=glambie_bucket_name)
@@ -66,9 +64,9 @@ def _run_regional_results(
     glambie_run_config: GlambieRunConfig,
     data_catalogue: DataCatalogue,
     output_path_handler: OutputPathHandler,
-) -> Tuple[DataCatalogue, DataCatalogue]:
+) -> tuple[DataCatalogue, DataCatalogue]:
     """
-    Runs the algorithm within each individual region
+    Run the algorithm within each individual region.
 
     Parameters
     ----------
@@ -81,7 +79,7 @@ def _run_regional_results(
 
     Returns
     -------
-    Tuple[DataCatalogue, DataCatalogue]
+    tuple[DataCatalogue, DataCatalogue]
         - Data Catalogue with regional results. Contains one timeseries per region specified to run within the config.
         First element is in unit mwe, second element is in unit Gt
     """
@@ -100,9 +98,7 @@ def _run_regional_results(
         # get combined regional results combining the individual data group results
         if len(results_one_region) > 0:
             # results in mwe
-            combined_results_mwe = combine_within_one_region(
-                results_one_region, output_path_handler
-            )
+            combined_results_mwe = combine_within_one_region(results_one_region, output_path_handler)
             combined_regional_results_mwe.append(combined_results_mwe)
             # results in gt
             _, combined_results_gt = convert_and_save_one_region_to_gigatonnes(
@@ -113,12 +109,8 @@ def _run_regional_results(
             )
             combined_regional_results_gt.append(combined_results_gt)
 
-    catalogue_combined_regional_results_mwe = DataCatalogue.from_list(
-        combined_regional_results_mwe
-    )
-    catalogue_combined_regional_results_gt = DataCatalogue.from_list(
-        combined_regional_results_gt
-    )
+    catalogue_combined_regional_results_mwe = DataCatalogue.from_list(combined_regional_results_mwe)
+    catalogue_combined_regional_results_gt = DataCatalogue.from_list(combined_regional_results_gt)
 
     return (
         catalogue_combined_regional_results_mwe,

@@ -1,13 +1,15 @@
+"""Process datasets into regional GlaMBIE results."""
+
 import logging
-from typing import Tuple
+
 import numpy as np
 
 from glambie.config.config_classes import GlambieRunConfig, RegionRunConfig
 from glambie.const.constants import (
     ExtractTrendsMethod,
     GraceGap,
-    YearType,
     SeasonalCorrectionMethod,
+    YearType,
 )
 from glambie.const.data_groups import GLAMBIE_DATA_GROUPS, GlambieDataGroup
 from glambie.const.regions import REGIONS, RGIRegion
@@ -28,19 +30,15 @@ from glambie.processing.processing_helpers import (
     convert_datasets_to_annual_trends,
     convert_datasets_to_longterm_trends_in_unit_mwe,
     convert_datasets_to_monthly_grid,
-)
-from glambie.processing.processing_helpers import convert_datasets_to_unit_gt
-from glambie.processing.processing_helpers import convert_datasets_to_unit_mwe
-from glambie.processing.processing_helpers import (
+    convert_datasets_to_unit_gt,
+    convert_datasets_to_unit_mwe,
     extend_annual_timeseries_if_shorter_than_time_window,
-)
-from glambie.processing.processing_helpers import filter_catalogue_with_config_settings
-from glambie.processing.processing_helpers import get_reduced_catalogue_to_date_window
-from glambie.processing.processing_helpers import prepare_seasonal_calibration_dataset
-from glambie.processing.processing_helpers import (
+    filter_catalogue_with_config_settings,
+    get_reduced_catalogue_to_date_window,
+    prepare_seasonal_calibration_dataset,
     recombine_split_timeseries_in_catalogue,
+    set_unneeded_columns_to_nan,
 )
-from glambie.processing.processing_helpers import set_unneeded_columns_to_nan
 
 log = logging.getLogger(__name__)
 
@@ -49,7 +47,20 @@ def _get_enabled_datagroups_for_region(
     glambie_run_config: GlambieRunConfig,
     region_config: RegionRunConfig,
 ) -> list[GlambieDataGroup]:
-    """Return the run datagroups enabled for a specific region."""
+    """Return the run datagroups enabled for a specific region.
+
+    Parameters
+    ----------
+    glambie_run_config : GlambieRunConfig
+        Global configuration for the current run.
+    region_config : RegionRunConfig
+        Configuration for the current region.
+
+    Returns
+    -------
+    list[GlambieDataGroup]
+        Enabled data groups for the region.
+    """
     disabled_data_groups = region_config.disable_data_groups or []
     return [
         data_group
@@ -65,8 +76,9 @@ def run_one_region(
     output_path_handler: OutputPathHandler,
 ) -> DataCatalogue:
     """
-    Runs the glambie algorithm for an individual region within the different sources (as specified in the config)
-    and returns a DataCatalogue with one solution per source
+    Run the GlaMBIE algorithm for one region across the configured sources.
+
+    Return a DataCatalogue with one solution per source.
 
     Parameters
     ----------
@@ -83,11 +95,14 @@ def run_one_region(
     -------
     DataCatalogue
         DataCatalogue with one combined solution per glambie data source
+
+    Raises
+    ------
+    ValueError
+        If the input catalogue contains datasets that have not been loaded.
     """
     # filter data catalogue by region
-    data_catalogue = data_catalogue.get_filtered_catalogue(
-        region_name=region_config.region_name
-    )
+    data_catalogue = data_catalogue.get_filtered_catalogue(region_name=region_config.region_name)
 
     # ensure that data in catalogue is already loaded, as we will be using the data in memory for processing
     if not data_catalogue.is_all_data_loaded():
@@ -123,19 +138,12 @@ def run_one_region(
             region_config.region_name,
             data_group.name,
         )
-        data_catalogue_annual, data_catalogue_trends = (
-            filter_catalogue_with_config_settings(
-                data_group=data_group,
-                region_config=region_config,
-                data_catalogue=data_catalogue,
-            )
+        data_catalogue_annual, data_catalogue_trends = filter_catalogue_with_config_settings(
+            data_group=data_group,
+            region_config=region_config,
+            data_catalogue=data_catalogue,
         )
-        if (
-            not len(data_catalogue_annual.datasets)
-            == len(data_catalogue_trends.datasets)
-            == 0
-        ):
-
+        if not len(data_catalogue_annual.datasets) == len(data_catalogue_trends.datasets) == 0:
             data_catalogue_annual = set_unneeded_columns_to_nan(data_catalogue_annual)
             data_catalogue_trends = set_unneeded_columns_to_nan(data_catalogue_trends)
 
@@ -188,10 +196,7 @@ def run_one_region(
                 data_group.name,
             )
 
-    result_catalogue = DataCatalogue.from_list(
-        result_datasets, base_path=data_catalogue.base_path
-    )
-    return result_catalogue
+    return DataCatalogue.from_list(result_datasets, base_path=data_catalogue.base_path)
 
 
 def _prepare_combined_variability_for_one_region(
@@ -202,10 +207,11 @@ def _prepare_combined_variability_for_one_region(
     year_type: YearType,
     method_to_correct_seasonally: SeasonalCorrectionMethod,
     backup_dataset: Timeseries,
-    min_max_time_window: Tuple[float, float],
+    min_max_time_window: tuple[float, float],
 ) -> Timeseries:
     """
-    Prepares a combined varibility dataset for a region, which can be used as an annual backup dataset
+    Prepare a combined variability dataset for one region as an annual backup.
+
     in case there is no annual data within a data group
 
     Parameters
@@ -226,7 +232,7 @@ def _prepare_combined_variability_for_one_region(
     backup_dataset : Timeseries
         the backup timeseries to be used to fill missing data for achieving the desired time window defined
         by 'min_max_time_window'
-    min_max_time_window : Tuple[float, float]
+    min_max_time_window : tuple[float, float]
         the desired span of the output dataset in the format [min_start_date, max_end_date]
         the datasets will be filtered by that date range before removing a rate over a shared period
         the dates are expected in decimal years format (float), e.g. 2012.75.
@@ -236,7 +242,6 @@ def _prepare_combined_variability_for_one_region(
     Timeseries
         a combined annual timeseries spanning the 'min_max_time_window'
     """
-
     log.info(
         "Starting to process combined variability for region=%s",
         region_config.region_name,
@@ -265,8 +270,8 @@ def _prepare_combined_variability_for_one_region(
                     end_date=GraceGap.END_DATE.value,
                     date_window_is_gap=True,
                 )
-            data_catalogue_annual, split_dataset_names_annual = (
-                check_and_handle_gaps_in_timeseries(data_catalogue_annual)
+            data_catalogue_annual, split_dataset_names_annual = check_and_handle_gaps_in_timeseries(
+                data_catalogue_annual
             )
 
             annual_combined, _, _ = _run_region_variability_for_one_source(
@@ -277,24 +282,18 @@ def _prepare_combined_variability_for_one_region(
                 data_group=data_group,
                 dataset_names_where_split_at_gap=split_dataset_names_annual,
                 rgi_area_version=glambie_run_config.rgi_area_version,
-                min_max_time_window=min_max_time_window
+                min_max_time_window=min_max_time_window,
             )
 
             result_datasets.append(annual_combined)
 
     # get combined regional results combining the individual data group results
-    result_catalogue = DataCatalogue.from_list(
-        result_datasets, base_path=data_catalogue.base_path
-    )
-    combined_annual = combine_within_one_region(
-        result_catalogue, output_path_handler=None
-    )
+    result_catalogue = DataCatalogue.from_list(result_datasets, base_path=data_catalogue.base_path)
+    combined_annual = combine_within_one_region(result_catalogue, output_path_handler=None)
 
     # now deal with cases where the combination does not cover all of the desired period
     # we will fall back on a backup dataset
-    backup_dataset = backup_dataset.convert_timeseries_to_annual_trends(
-        year_type=year_type
-    )
+    backup_dataset = backup_dataset.convert_timeseries_to_annual_trends(year_type=year_type)
     combined_annual_full_ext = extend_annual_timeseries_if_shorter_than_time_window(
         annual_timeseries=combined_annual,
         timeseries_for_extension=backup_dataset,
@@ -302,9 +301,7 @@ def _prepare_combined_variability_for_one_region(
     )
 
     # now we set all uncertainties to 0 so that they are not double-counted when combined
-    combined_annual_full_ext.data.errors = np.zeros(
-        len(combined_annual_full_ext.data.errors)
-    )
+    combined_annual_full_ext.data.errors = np.zeros(len(combined_annual_full_ext.data.errors))
 
     return combined_annual_full_ext
 
@@ -313,7 +310,7 @@ def combine_within_one_region(
     catalogue_data_group_results: DataCatalogue, output_path_handler: OutputPathHandler
 ) -> Timeseries:
     """
-    Combines the combined estimates from each Glambie Data Group within a region
+    Combine estimates from each GlaMBIE data group within a region.
 
     Parameters
     ----------
@@ -369,9 +366,9 @@ def convert_and_save_one_region_to_gigatonnes(
     combined_region_timeseries: Timeseries,
     output_path_handler: OutputPathHandler,
     rgi_area_version: int,
-) -> Tuple[DataCatalogue, Timeseries]:
+) -> tuple[DataCatalogue, Timeseries]:
     """
-    Converts regional results to gigatonnes and saves out plots and csvs (depending on the output path handler settings)
+    Convert regional results to gigatonnes and save plots and CSVs when configured.
 
     Parameters
     ----------
@@ -386,19 +383,15 @@ def convert_and_save_one_region_to_gigatonnes(
 
     Returns
     -------
-    Tuple[DataCatalogue, Timeseries]
+    tuple[DataCatalogue, Timeseries]
         Unit converted data catalogue and region timeseries (in Gigatonnes)
     """
     # convert to gigatonnes
-    combined_region_timeseries_gt = (
-        combined_region_timeseries.apply_or_remove_area_change(
-            rgi_area_version=rgi_area_version, apply_area_change=False
-        )
+    combined_region_timeseries_gt = combined_region_timeseries.apply_or_remove_area_change(
+        rgi_area_version=rgi_area_version, apply_area_change=False
     )
-    combined_region_timeseries_gt = (
-        combined_region_timeseries_gt.convert_timeseries_to_unit_gt(
-            rgi_area_version=rgi_area_version
-        )
+    combined_region_timeseries_gt = combined_region_timeseries_gt.convert_timeseries_to_unit_gt(
+        rgi_area_version=rgi_area_version
     )
     catalogue_data_group_results_gt = convert_datasets_to_unit_gt(
         catalogue_data_group_results, rgi_area_version=rgi_area_version
@@ -448,10 +441,10 @@ def _run_region_timeseries_for_one_source(
     data_group: GlambieDataGroup,
     output_path_handler: OutputPathHandler,
     rgi_area_version: int,
-    min_max_time_window: Tuple[float, float],
+    min_max_time_window: tuple[float, float],
 ) -> Timeseries:
     """
-    Runs the glambie algorithm for all datasets for one Glambie Data Group within a region
+    Run the GlaMBIE algorithm for one data group within a region.
 
     Parameters
     ----------
@@ -461,12 +454,12 @@ def _run_region_timeseries_for_one_source(
         Data Catalogue with trend datasets to be used within algorithm
     seasonal_calibration_dataset : Timeseries
         Seasonal calibration dataset at ~ monthly resolution to be used to homogenize data
-    annual_backup_data_set : Timeseries
+    annual_backup_dataset : Timeseries
         Dataset to be used as a backup when data_catalogue_annual is empty
         or to extend combined annual series when they don't cover the whole period
     year_type : YearType
         type of year to be used, e.g calendar or glaciological
-    method_to_extract_trends: ExtractTrendsMethod:
+    method_to_extract_trends : ExtractTrendsMethod
         method as to how the long-term trends are extracted from a high resolution (e.g. monthly) timeseries
     method_to_correct_seasonally: SeasonalCorrectionMethod
         method as to how long-term trends are correct when they don't start in the desired season, i.e. don't follow
@@ -479,7 +472,7 @@ def _run_region_timeseries_for_one_source(
         object to handle output path. If set to None, no plots / other data will be saved
     rgi_area_version : int
         version of RGI area to use for area adjustment
-    min_max_time_window : Tuple[float, float]
+    min_max_time_window : tuple[float, float]
         if specified, the datasets are filtered by the time window before any operations are performed
         This impacts the annual variability as well as the longterm trends.
         For the annual variability this means that the datasets are clipped to the date range specified before
@@ -494,12 +487,8 @@ def _run_region_timeseries_for_one_source(
         timeseries of combined dataset
     """
     # prepare annual and trend datasets
-    data_catalogue_annual, split_dataset_names_annual = (
-        check_and_handle_gaps_in_timeseries(data_catalogue_annual)
-    )
-    data_catalogue_trends, split_dataset_names_trends = (
-        check_and_handle_gaps_in_timeseries(data_catalogue_trends)
-    )
+    data_catalogue_annual, split_dataset_names_annual = check_and_handle_gaps_in_timeseries(data_catalogue_annual)
+    data_catalogue_trends, split_dataset_names_trends = check_and_handle_gaps_in_timeseries(data_catalogue_trends)
     data_catalogue_annual = convert_datasets_to_monthly_grid(data_catalogue_annual)
     data_catalogue_trends = convert_datasets_to_monthly_grid(data_catalogue_trends)
 
@@ -539,7 +528,7 @@ def _run_region_timeseries_for_one_source(
             data_group=data_group,
             dataset_names_where_split_at_gap=split_dataset_names_annual,
             rgi_area_version=rgi_area_version,
-            min_max_time_window=min_max_time_window
+            min_max_time_window=min_max_time_window,
         )
     )
 
@@ -551,19 +540,17 @@ def _run_region_timeseries_for_one_source(
         str([d.user_group for d in data_catalogue_trends.datasets]),
     )
 
-    trend_combined, data_catalogue_trends_homogenized, catalogue_calibrated_series = (
-        _run_region_trends_for_one_source(
-            data_catalogue_trends=data_catalogue_trends,
-            seasonal_calibration_dataset=seasonal_calibration_dataset,
-            annual_backup_dataset=annual_backup_dataset,
-            annual_combined_dataset=annual_combined,
-            year_type=year_type,
-            method_to_extract_trends=method_to_extract_trends,
-            method_to_correct_seasonally=method_to_correct_seasonally,
-            data_group=data_group,
-            rgi_area_version=rgi_area_version,
-            min_max_time_window=min_max_time_window,
-        )
+    trend_combined, data_catalogue_trends_homogenized, catalogue_calibrated_series = _run_region_trends_for_one_source(
+        data_catalogue_trends=data_catalogue_trends,
+        seasonal_calibration_dataset=seasonal_calibration_dataset,
+        annual_backup_dataset=annual_backup_dataset,
+        annual_combined_dataset=annual_combined,
+        year_type=year_type,
+        method_to_extract_trends=method_to_extract_trends,
+        method_to_correct_seasonally=method_to_correct_seasonally,
+        data_group=data_group,
+        rgi_area_version=rgi_area_version,
+        min_max_time_window=min_max_time_window,
     )
 
     # 3) Save and plot
@@ -572,9 +559,7 @@ def _run_region_timeseries_for_one_source(
             "Saving plots for region=%s datagroup=%s under path=%s",
             region.name,
             data_group.name,
-            output_path_handler.get_plot_output_file_path(
-                region=region, data_group=data_group, plot_file_name=""
-            ),
+            output_path_handler.get_plot_output_file_path(region=region, data_group=data_group, plot_file_name=""),
         )
         # prepare data catalogues for plotting if they have been split due to gaps
         if len(split_dataset_names_annual) > 0:
@@ -633,10 +618,10 @@ def _run_region_variability_for_one_source(
     data_group: GlambieDataGroup,
     dataset_names_where_split_at_gap: list,
     rgi_area_version: int,
-    min_max_time_window: Tuple[float, float],
-) -> Tuple[Timeseries, DataCatalogue]:
+    min_max_time_window: tuple[float, float],
+) -> tuple[Timeseries, DataCatalogue, DataCatalogue]:
     """
-    Runs the combination of annual variability datasets for one Glambie Data Group within a region
+    Combine annual variability datasets for one GlaMBIE data group within a region.
 
     Parameters
     ----------
@@ -657,7 +642,7 @@ def _run_region_variability_for_one_source(
         this is so that the annual trends that were split at a data gap can be recombined
     rgi_area_version : int
         version of RGI area to use for area adjustment
-    min_max_time_window : Tuple[float, float]
+    min_max_time_window : tuple[float, float]
         if specified, the datasets are clipped to this date range before the common period is calculated
         to remove the trends. A one year buffer is added to the min and max of the time window to ensure that
         hydrological years are fully covered.
@@ -665,10 +650,10 @@ def _run_region_variability_for_one_source(
 
     Returns
     -------
-    Tuple[Timeseries, DataCatalogue]
-        1) a single timeseries of all the annual datasets combined
-        2) a data catalogue of homogenized annual datasets
-        3) a data catalogue of all the annual anomalies/variability that went into the combination
+    tuple[Timeseries, DataCatalogue, DataCatalogue]
+        1) A single timeseries of all annual datasets combined.
+        2) A data catalogue of homogenized annual datasets.
+        3) A data catalogue of all annual anomalies/variability used in the combination.
     """
     # convert to annual trends
     data_catalogue_annual_homogenized = convert_datasets_to_annual_trends(
@@ -677,7 +662,7 @@ def _run_region_variability_for_one_source(
         method_to_correct_seasonally=method_to_correct_seasonally,
         seasonal_calibration_dataset=seasonal_calibration_dataset,
         rgi_area_version=rgi_area_version,
-        output_date_range=[min_max_time_window[0] - 1, min_max_time_window[1] + 1]
+        output_date_range=[min_max_time_window[0] - 1, min_max_time_window[1] + 1],
     )
     # convert to mwe
     data_catalogue_annual_homogenized = convert_datasets_to_unit_mwe(
@@ -692,10 +677,8 @@ def _run_region_variability_for_one_source(
             data_catalogue_annual_homogenized, dataset_names_where_split_at_gap
         )
     # then average timeseries from annual catalogue, removing the trends
-    annual_combined, catalogue_annual_anomalies = (
-        data_catalogue_annual_homogenized.average_timeseries_in_catalogue(
-            remove_trend=True, out_data_group=data_group
-        )
+    annual_combined, catalogue_annual_anomalies = data_catalogue_annual_homogenized.average_timeseries_in_catalogue(
+        remove_trend=True, out_data_group=data_group
     )
     return (
         annual_combined,
@@ -714,10 +697,10 @@ def _run_region_trends_for_one_source(
     method_to_correct_seasonally: SeasonalCorrectionMethod,
     data_group: GlambieDataGroup,
     rgi_area_version: int,
-    min_max_time_window: Tuple[float, float] = None,
-) -> Tuple[Timeseries, DataCatalogue, DataCatalogue]:
+    min_max_time_window: tuple[float, float] | None = None,
+) -> tuple[Timeseries, DataCatalogue, DataCatalogue]:
     """
-    Runs the combination algorithm for all trend datasets for one Glambie Data Group within a region
+    Combine trend datasets for one GlaMBIE data group within a region.
 
     Parameters
     ----------
@@ -737,11 +720,12 @@ def _run_region_trends_for_one_source(
         method as to how the long-term trends are extracted from a high resolution (e.g. monthly) timeseries
     method_to_correct_seasonally : SeasonalCorrectionMethod
         method as to how long-term trends are correct when they don't start in the desired season, i.e. don't follow
-        the desired annual grid defined with 'year_type'    data_group : GlambieDataGroup
-        _description_
+        the desired annual grid defined with 'year_type'
+    data_group : GlambieDataGroup
+        GlaMBIE data group that is being processed.
     rgi_area_version : int
         version of RGI area to use for area adjustment
-    min_max_time_window : Tuple[float, float], optional, by default None
+    min_max_time_window : tuple[float, float] | None
         if specified, the time series are filtered by the time window before the longterm trend is extracted,
         meaning that the resulting longterm trends are within the minimum and maximum of the time window.
         Note that existing longterm trends are removed if they are outside the time window.
@@ -750,12 +734,11 @@ def _run_region_trends_for_one_source(
 
     Returns
     -------
-    Tuple[Timeseries, DataCatalogue, DataCatalogue]
+    tuple[Timeseries, DataCatalogue, DataCatalogue]
         1) a single timeseries of all the trend datasets combined
         2) a catalogue of the homogenized trends
         3) a data catalogue of all the calibrated trends that were averaged
     """
-
     log.info("Recalibrating with longterm trends within data group and region...")
     # get catalogue with longterm datasets in same unit as calibration dataset (mwe)
     data_catalogue_trends_homogenized = convert_datasets_to_longterm_trends_in_unit_mwe(
@@ -771,9 +754,7 @@ def _run_region_trends_for_one_source(
     # now treat case where trends are outside annual combined timeseries
     annual_combined_full_ext = extend_annual_timeseries_if_shorter_than_time_window(
         annual_timeseries=annual_combined_dataset,
-        timeseries_for_extension=annual_backup_dataset.convert_timeseries_to_annual_trends(
-            year_type=year_type
-        ),
+        timeseries_for_extension=annual_backup_dataset.convert_timeseries_to_annual_trends(year_type=year_type),
         desired_time_window=data_catalogue_trends_homogenized.get_time_span_of_datasets(),
     )
 

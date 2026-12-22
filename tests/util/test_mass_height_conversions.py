@@ -1,11 +1,13 @@
-from glambie.util.mass_height_conversions import meters_to_gigatonnes
-from glambie.util.mass_height_conversions import gigatonnes_to_meters
-from glambie.util.mass_height_conversions import meters_to_meters_water_equivalent
-from glambie.util.mass_height_conversions import meters_water_equivalent_to_meters
-from glambie.util.mass_height_conversions import gigatonnes_to_sea_level_rise
-from glambie.util.mass_height_conversions import gigatonnes_to_meters_water_equivalent
-from glambie.util.mass_height_conversions import meters_water_equivalent_to_gigatonnes
 from glambie.const import constants
+from glambie.util.mass_height_conversions import (
+    gigatonnes_to_meters,
+    gigatonnes_to_meters_water_equivalent,
+    gigatonnes_to_sea_level_rise,
+    meters_to_gigatonnes,
+    meters_to_meters_water_equivalent,
+    meters_water_equivalent_to_gigatonnes,
+    meters_water_equivalent_to_meters,
+)
 
 
 def test_meters_to_gigatonnes():
@@ -45,9 +47,7 @@ def test_meters_water_equivalent_to_meters():
 def test_gigatonnes_to_meters_water_equivalent():
     gigatonnes_list = [50, 60]
     density_of_water = 1006
-    assert gigatonnes_to_meters_water_equivalent(
-        gigatonnes_list, 1000, density_of_water=density_of_water
-    ) == [
+    assert gigatonnes_to_meters_water_equivalent(gigatonnes_list, 1000, density_of_water=density_of_water) == [
         (1e6 * 50) / (1000 * density_of_water),
         (1e6 * 60) / (1000 * density_of_water),
     ]

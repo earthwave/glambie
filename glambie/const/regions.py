@@ -1,8 +1,38 @@
+"""Regional glacier area metadata and lookup tables."""
+
 from dataclasses import dataclass
 
 
 @dataclass
 class RGIRegion:
+    """Describe a glacier region and its area-change parameters.
+
+    Attributes
+    ----------
+    rgi_id : int
+        RGI identifier for the region.
+    name : str
+        Machine-readable region name.
+    long_name : str
+        Full region name.
+    short_name : str
+        Abbreviated region name.
+    rgi5_area : float
+        Area from RGI version 5, in square kilometers.
+    rgi6_area : float
+        Area from RGI version 6, in square kilometers.
+    rgi7_area : float
+        Area from RGI version 7, in square kilometers.
+    area_uncertainty_percentage : float | None
+        Relative uncertainty in the regional area.
+    area_change : float | None
+        Annual glacier area change rate.
+    area_change_reference_year : int | None
+        Year when the RGI area was correct.
+    glaciological_year_start : float
+        Fractional year when the glaciological year begins.
+    """
+
     rgi_id: int
     name: str
     long_name: str
@@ -10,18 +40,14 @@ class RGIRegion:
     rgi5_area: float
     rgi6_area: float
     rgi7_area: float
-    area_uncertainty_percentage: (
-        float  # area uncertainty would be area_uncertainty_percentage * area
-    )
-    area_change: float  # glacier area change rate for a region (per year)
-    area_change_reference_year: int  # reference year of the change rate, i.e. the year when the RGI area was correct
+    area_uncertainty_percentage: float | None  # area uncertainty would be area_uncertainty_percentage * area
+    area_change: float | None  # glacier area change rate for a region (per year)
+    area_change_reference_year: int | None  # year when the RGI area was correct
     glaciological_year_start: float  # decimal of when the glaciological year starts, e.g. 0.75 would be October
 
-    def get_adjusted_area(
-        self, start_date: float, end_date: float, rgi_area_version: int
-    ) -> float:
+    def get_adjusted_area(self, start_date: float, end_date: float, rgi_area_version: int) -> float:
         """
-        Calculates the area of a region adjusted with the area change to the given time period
+        Calculate the area adjusted for the given time period.
 
         Parameters
         ----------
@@ -29,7 +55,7 @@ class RGIRegion:
             start date of time period to be considered
         end_date : float
             end date of time period to be considered
-        rgi_area_version : int, optional
+        rgi_area_version : int
             version of RGI area, currently implemented are 5, 6 and 7
 
         Returns
@@ -38,19 +64,29 @@ class RGIRegion:
             adjusted area to time period given in km2
         """
         time_period_mean = (start_date + end_date) / 2
-        static_area = getattr(self, "rgi{}_area".format(str(rgi_area_version)))
-        adjusted_area = (
-            static_area
-            + (time_period_mean - self.area_change_reference_year)
-            * (self.area_change / 100)
-            * static_area
+        static_area = getattr(self, f"rgi{rgi_area_version!s}_area")
+        return (
+            static_area + (time_period_mean - self.area_change_reference_year) * (self.area_change / 100) * static_area
         )
-        return adjusted_area
 
-    def __str__(self):
+    def __str__(self) -> str:
+        """Return the region's identifiers as a string.
+
+        Returns
+        -------
+        str
+            Region ID, short name, and full name.
+        """
         return str(self.rgi_id) + "; " + self.name + "; " + self.long_name
 
-    def __hash__(self):  # Make hashable
+    def __hash__(self) -> int:
+        """Return a hash based on the region name.
+
+        Returns
+        -------
+        int
+            Hash value for the region name.
+        """
         return hash(self.name)
 
 

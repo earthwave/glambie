@@ -64,6 +64,13 @@ This creates the project environment in `.venv`, which VS Code can use as its Py
 uv run --locked pytest
 ```
 
+Run the local lint and formatting checks with:
+```
+uv run --locked ruff check glambie tests .github/scripts
+uv run --locked ruff format --check glambie tests .github/scripts
+uv run --locked pydoclint --skip-checking-short-docstrings=False --style=numpy glambie/ tests/ .github/scripts/
+```
+
 Note that you will still need to complete the `gcloud auth` steps described in the previous section
 to use data from the GLaMBIE Submission System. 
 

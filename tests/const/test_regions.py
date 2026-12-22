@@ -1,6 +1,7 @@
-from glambie.const.regions import REGIONS, REGIONS_BY_ID, REGIONS_BY_SHORT_NAME
 import numpy as np
 import pytest
+
+from glambie.const.regions import REGIONS, REGIONS_BY_ID, REGIONS_BY_SHORT_NAME
 
 
 def test_get_region_by_short_name():
@@ -20,7 +21,7 @@ def test_get_region_by_name():
 
 
 @pytest.mark.parametrize("rgi", [6, 7])
-def test_get_adjusted_area(rgi):
+def test_get_adjusted_area(rgi: int):
     region = REGIONS["new_zealand"]
     # no change expected for reference year
     adjusted_area_for_reference_year = region.get_adjusted_area(
@@ -37,12 +38,8 @@ def test_get_adjusted_area(rgi):
         end_date=region.area_change_reference_year + 2,
         rgi_area_version=rgi,
     )
-    assert (
-        adjusted_area_2_years < expected_result
-    )  # area should now have gotten smaller
-    expected_value = (
-        expected_result + 1 * (region.area_change / 100) * expected_result
-    )  # calcualate expected value
+    assert adjusted_area_2_years < expected_result  # area should now have gotten smaller
+    expected_value = expected_result + 1 * (region.area_change / 100) * expected_result  # calcualate expected value
     assert adjusted_area_2_years == expected_value
 
     # reference year +4 years is expected to have double of the change than +2 years (as adjustement is assumed linear)

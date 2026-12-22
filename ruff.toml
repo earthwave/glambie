@@ -1,0 +1,46 @@
+# This is the current Earthwave operational Ruff standard, adapted from the
+# python-template configuration.
+lint.select = [
+    "E",   # pycodestyle errors
+    "F",   # pyflakes
+    "I",   # isort
+    "C90", # mccabe complexity
+    "N",   # pep8-naming
+    "B",   # flake8-bugbear
+    "S",   # flake8-bandit security checks
+    "UP",  # pyupgrade
+    "PTH", # flake8-use-pathlib
+    "LOG", # flake8-logging
+    "G",   # flake8-logging-format
+    "RET", # flake8-return
+    "ASYNC", # flake8-async
+    "A",   # flake8-builtins
+    "C4",  # flake8-comprehensions
+    "PT",  # flake8-pytest-style
+    "SIM", # flake8-simplify
+    "ARG", # flake8-unused-arguments
+    "PIE", # flake8-pie
+    "RUF", # Ruff-specific rules
+    "ANN", # flake8-annotations
+    "D",   # flake8-docstrings
+    "TC",  # flake8-type-checking
+    "NPY", # NumPy-specific rules
+]
+
+lint.ignore = [
+    "ARG001", # Unused function argument
+]
+
+line-length = 120
+target-version = "py311"
+
+[lint.mccabe]
+max-complexity = 10
+
+[lint.pydocstyle]
+convention = "numpy"
+
+[lint.per-file-ignores]
+"**/tests/**" = ["D103", "ANN201", "D100", "S101"]
+"**/__init__.py" = ["D104"]
+"**/**.ipynb" = ["D103"]

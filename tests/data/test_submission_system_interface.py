@@ -1,16 +1,16 @@
-from io import BytesIO
 import json
-import os
+from io import BytesIO
+from pathlib import Path
 from unittest.mock import ANY, call, patch
 
-from glambie.data import submission_system_interface
 from glambie.const.data_groups import GLAMBIE_DATA_GROUPS
 from glambie.const.regions import REGIONS_BY_ID
+from glambie.data import submission_system_interface
 
 
-def create_file_download_func(content: str) -> callable:
+def create_file_download_func(content: str):
     # create and return a mock function  that can be used to replace google.cloud.storage.client.download_blob_to_file
-    def mock_download_to_file(_, buffer: BytesIO):
+    def mock_download_to_file(_: str, buffer: BytesIO) -> None:
         # ignore the provided filename (the first argument) and just write the content to the buffer
         buffer.write(content.encode())
 
@@ -18,16 +18,12 @@ def create_file_download_func(content: str) -> callable:
 
 
 def test_fetch_timeseries_dataframe():
-    with patch(
-        "glambie.data.submission_system_interface._storage_client"
-    ) as mock_storage_client:
-        mock_storage_client.download_blob_to_file.side_effect = (
-            create_file_download_func(
-                """a,b,c,d,e
+    with patch("glambie.data.submission_system_interface._storage_client") as mock_storage_client:
+        mock_storage_client.download_blob_to_file.side_effect = create_file_download_func(
+            """a,b,c,d,e
             1,2,3,4,5
             6,7,8,9,10
             """
-            )
         )
 
         result = submission_system_interface.fetch_timeseries_dataframe_from_bucket(
@@ -45,26 +41,22 @@ def test_fetch_timeseries_dataframe():
 
 
 def test_fetch_all_submission_metadata():
-    with patch(
-        "glambie.data.submission_system_interface._storage_client"
-    ) as mock_storage_client:
+    with patch("glambie.data.submission_system_interface._storage_client") as mock_storage_client:
         # note this mock covers *both* download calls!
-        mock_storage_client.download_blob_to_file.side_effect = (
-            create_file_download_func(
-                json.dumps(
-                    {
-                        "datasets": [
-                            {
-                                "submission_metadata_filename": "dummy_filename.json",
-                                "user_group": "alpha",
-                                "group_name": "Alpha",
-                            }
-                        ],
-                        "additional_metadata_field_1": "apples",
-                        "additional_metadata_field_2": "pears",
-                        "additional_metadata_field_3": "stairs",
-                    }
-                )
+        mock_storage_client.download_blob_to_file.side_effect = create_file_download_func(
+            json.dumps(
+                {
+                    "datasets": [
+                        {
+                            "submission_metadata_filename": "dummy_filename.json",
+                            "user_group": "alpha",
+                            "group_name": "Alpha",
+                        }
+                    ],
+                    "additional_metadata_field_1": "apples",
+                    "additional_metadata_field_2": "pears",
+                    "additional_metadata_field_3": "stairs",
+                }
             )
         )
 
@@ -84,14 +76,10 @@ def test_fetch_all_submission_metadata():
         assert results[0]["additional_metadata_field_2"] == "pears"
 
 
-def test_download_dataset_information_file(tmp_path: os.PathLike):
-    with patch(
-        "glambie.data.submission_system_interface._storage_client"
-    ) as mock_storage_client:
+def test_download_dataset_information_file(tmp_path: Path):
+    with patch("glambie.data.submission_system_interface._storage_client") as mock_storage_client:
         # note this mock covers *both* download calls!
-        mock_storage_client.download_blob_to_file.side_effect = (
-            create_file_download_func("I'm a PDF, honest!")
-        )
+        mock_storage_client.download_blob_to_file.side_effect = create_file_download_func("I'm a PDF, honest!")
 
         submission_system_interface.download_dataset_information_file_to_disk(
             user_group="tourists",
@@ -100,9 +88,7 @@ def test_download_dataset_information_file(tmp_path: os.PathLike):
             target_directory=tmp_path,
         )
 
-        expected_output_path = os.path.join(
-            tmp_path, "altimetry_dataset_information_tourists.pdf"
-        )
-        assert os.path.exists(expected_output_path)
-        with open(expected_output_path) as fh:
+        expected_output_path = tmp_path / "altimetry_dataset_information_tourists.pdf"
+        assert expected_output_path.exists()
+        with expected_output_path.open() as fh:
             assert fh.read() == "I'm a PDF, honest!"

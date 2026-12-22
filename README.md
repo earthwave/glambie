@@ -94,8 +94,9 @@ Note that you will still need to complete the `gcloud auth` steps described in t
 to use data from the GLaMBIE Submission System. 
 
 Pushing directly to main is prohibited. If you wish your work to be included, first push a separate branch to
-the repository and then open a Pull Request. All branches that have not received a commit for more than 30 days
-will be automatically deleted.
+the repository and then open a Pull Request. The regular cleanup workflow runs every Sunday and can also be
+started manually. It deletes branches that have not received a commit for more than 30 days and removes obsolete
+Docker images from Artifact Registry.
 
 Note that for security reasons related to Earthwave's servers, only approved contributors may push to this repository.
 If you wish to make a contribution but find that you are unable to push, please email livia@earthwave.co.uk in order to request access.
@@ -104,19 +105,19 @@ If you wish to make a contribution but find that you are unable to push, please 
 
 After completing the Installation instructions above, you can use this package as follows:
 ```
-python -m glambie <config_file>
+uv run --locked python -m glambie <config_file>
 ```
 
 e.g. 
 
 For GlaMBIE-1:
 ```
-python -m glambie configuration/0_parent_config_glambie_1.yaml
+uv run --locked python -m glambie configuration/0_parent_config_glambie_1.yaml
 ```
 
 For GlaMBIE-2:
 ```
-python -m glambie configuration/0_parent_config_glambie_2.yaml
+uv run --locked python -m glambie configuration/0_parent_config_glambie_2.yaml
 ```
 
 ## Versioning and releases

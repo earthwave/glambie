@@ -1,5 +1,3 @@
-# When a version tag is pushed, deploy using that tag.
-# When adapting this template for your own use, please rename "glambie" to your package name.
 name: glambie_deploy
 
 on:
@@ -9,5 +7,74 @@ on:
 
 jobs:
   deploy:
-    uses: ./.github/workflows/generic_deploy.yml
-    secrets: inherit
+    name: Build, tag, release, and publish
+    runs-on: self-hosted
+    container:
+      image: ghcr.io/astral-sh/uv:debian
+    defaults:
+      run:
+        shell: bash -leo pipefail {0}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.EARTHWAVE_ADMIN_PAT }}
+
+      - name: Prepare repository for interaction
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git tag --list | xargs -r git tag -d
+          git fetch --tags
+          git config --global user.name "earthwave-admin"
+          git config --global user.email "github_admin@earthwave.co.uk"
+          git config --global pull.rebase false
+
+      - name: Set up Python
+        run: |
+          uv python install
+          python_dir=$(uv python find)
+          lib_dir="$(dirname "$python_dir")/../lib"
+          echo "LD_LIBRARY_PATH=$lib_dir:$LD_LIBRARY_PATH" >> "$GITHUB_ENV"
+          echo "PATH=$HOME/.local/bin:$PATH" >> "$GITHUB_ENV"
+
+      - name: Install the project
+        run: uv sync --locked --dev
+
+      - name: Authenticate with Google Cloud
+        uses: google-github-actions/auth@v3
+        with:
+          credentials_json: ${{ secrets.GLAMBIE_GCP_CREDENTIALS }}
+
+      - name: Install Google Artifact Registry keyring
+        run: uv tool install keyring --with keyrings.google-artifactregistry-auth --force
+
+      - name: Update version and build distributions
+        run: |
+          uv run --locked python .github/scripts/define_new_version_number.py
+          full_version="$(<full_version.txt)"
+          uv version "$full_version"
+          uv sync --locked --dev
+          uv build --sdist --wheel --out-dir dist --clear
+          uv run --locked twine check dist/*
+          echo "full_version=$full_version" >> "$GITHUB_OUTPUT"
+        id: build
+
+      - name: Tag current revision
+        run: |
+          git tag "${{ steps.build.outputs.full_version }}" || exit 1
+          git push --tags
+
+      - name: Create GitHub release
+        uses: softprops/action-gh-release@v3
+        with:
+          body: "This is an automatically generated build release.\nPlease obtain the packaged version of this release from the Google Python Artifact Registry. Please view CHANGELOG.md for additional details."
+          tag_name: ${{ steps.build.outputs.full_version }}
+          token: ${{ secrets.EARTHWAVE_ADMIN_PAT }}
+
+      - name: Publish to Google Python Artifact Registry
+        env:
+          UV_PUBLISH_USERNAME: "oauth2accesstoken"
+        run: uv publish --index glambie
+
+      - name: Delete old branches
+        run: uv run --locked python .github/scripts/delete_old_branches.py --branch_age_limit_days 30

@@ -20,6 +20,7 @@ Homepage = "https://github.com/earthwave/glambie"
 
 [dependency-groups]
 dev = [
+    "arid>=2.2.4",
     "pydoclint>=0.12.0",
     "pytest>=8.4.1",
     "pytest-cov>=7.1.0",
@@ -55,3 +56,12 @@ module-root = ""
 
 [tool.ty]
 baseline = "ty-baseline.json"
+
+[tool.arid]
+min-lines = 10
+ignore-comments = true
+ignore-docstrings = true
+ignore-imports = true
+ignore-signatures = true
+same-file = true
+hidden = false

@@ -17,7 +17,7 @@ from glambie.processing.process_global_results import (
 
 
 @pytest.fixture
-def example_catalogue():
+def example_catalogue(svalbard_combination_data: TimeseriesData):
     data1 = TimeseriesData(
         start_dates=[2010, 2011],
         end_dates=[2011, 2012],
@@ -37,21 +37,11 @@ def example_catalogue():
         uncertainty_level=95,
         area_change_applied=True,
     )
-    data2 = TimeseriesData(
-        start_dates=[2010, 2011],
-        end_dates=[2011, 2012],
-        changes=np.array([3.0, 4.0]),
-        errors=np.array([0.9, 1.1]),
-        glacier_area_reference=np.array([None, None]),
-        glacier_area_observed=np.array([None, None]),
-        hydrological_correction_value=None,
-        remarks=None,
-    )
     ts2 = Timeseries(
         rgi_version=6,
         unit="mwe",
         data_group=GLAMBIE_DATA_GROUPS["combination"],
-        data=data2,
+        data=svalbard_combination_data,
         region=REGIONS["svalbard"],
         uncertainty_level=95,
         area_change_applied=True,

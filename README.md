@@ -69,7 +69,22 @@ Run the local lint and formatting checks with:
 uv run --locked ruff check glambie tests .github/scripts
 uv run --locked ruff format --check glambie tests .github/scripts
 uv run --locked pydoclint --skip-checking-short-docstrings=False --style=numpy glambie/ tests/ .github/scripts/
+uv run --locked ty check
 ```
+
+The type checker uses `ty-baseline.json` to record pre-existing diagnostics.
+If you make a type fix that removes a pre-existing diagnostic, or intentionally
+change the project's type-checking scope, update the baseline and review the
+result:
+
+```
+uv run --locked ty check --update-baseline
+git diff -- ty-baseline.json
+```
+
+Commit the baseline changes only after reviewing them. CI runs the baseline
+update in the checkout and fails if `ty-baseline.json` would change, ensuring
+new findings are not silently added to the baseline.
 
 Note that you will still need to complete the `gcloud auth` steps described in the previous section
 to use data from the GLaMBIE Submission System. 

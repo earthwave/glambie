@@ -1,4 +1,8 @@
 from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
 
 
 @dataclass
@@ -20,24 +24,27 @@ class RGIRegion:
     rgi7_area_reference_year: int | None
     glaciological_year_start: float  # decimal of when the glaciological year starts, e.g. 0.75 would be October
 
-    def get_adjusted_area(
-        self, start_date: float, end_date: float, rgi_area_version: int
-    ) -> float:
+    def get_static_adjusted_area(
+        self,
+        start_date: float | np.ndarray,
+        end_date: float | np.ndarray,
+        rgi_area_version: int,
+    ) -> float | np.ndarray:
         """
-        Calculates the area of a region adjusted with the area change to the given time period
+        Calculate the area adjusted using a static regional area-change rate.
 
         Parameters
         ----------
-        start_date : float
+        start_date : float or np.ndarray
             start date of time period to be considered
-        end_date : float
+        end_date : float or np.ndarray
             end date of time period to be considered
         rgi_area_version : int
             version of RGI area, currently implemented are 5, 6 and 7
 
         Returns
         -------
-        float
+        float or np.ndarray
             adjusted area to time period given in km2
 
         Raises
@@ -62,6 +69,108 @@ class RGIRegion:
             * static_area
         )
         return adjusted_area
+
+    def _convert_to_closest_glaciological_year(
+        self, year: float | np.ndarray
+    ) -> float | np.ndarray:
+        """Convert a calendar year to the closest glaciological year start.
+
+        Parameters
+        ----------
+        year : float or np.ndarray
+            Calendar year(s) as integers or decimals.
+
+        Returns
+        -------
+        float or np.ndarray
+            Year(s) adjusted to the closest glaciological year start.
+            For example, if glaciological_year_start = 0.75:
+            - 2000 -> 1999.75 (since 1999.75 is 0.25 away, closer than 2000.75 which is 0.75 away)
+            For glaciological_year_start = 0.25:
+            - 2000 -> 2000.25 (since 2000.25 is 0.25 away, closer than 1999.25 which is 0.75 away)
+        """
+        year_array = np.asarray(year, dtype=float)
+        year_int = np.floor(year_array).astype(int)
+        
+        # For a given integer year N, the two candidate glaciological year starts are:
+        # Option 1: (N - 1) + glaciological_year_start  (e.g., 1999.75)
+        # Option 2: N + glaciological_year_start         (e.g., 2000.75)
+        # We pick the one closest to the original year
+        
+        glac_year_1 = (year_int - 1) + self.glaciological_year_start
+        glac_year_2 = year_int + self.glaciological_year_start
+        
+        # Distance from the original year to each candidate
+        dist_1 = np.abs(year_array - glac_year_1)
+        dist_2 = np.abs(year_array - glac_year_2)
+        
+        # Choose the closer one
+        result = np.where(dist_1 <= dist_2, glac_year_1, glac_year_2)
+        
+        return float(result) if result.ndim == 0 else result
+
+    def get_dynamic_adjusted_area(
+        self, start_date: float | np.ndarray, end_date: float | np.ndarray
+    ) -> float | np.ndarray:
+        """Calculate dynamically adjusted RGI7 areas from annual regional data.
+
+        Parameters
+        ----------
+        start_date, end_date : float or np.ndarray
+            Start and end dates of each interval, as decimal years.
+
+        Returns
+        -------
+        float or np.ndarray
+            Area in km2, interpolated at each midpoint.
+
+        Raises
+        ------
+        ValueError
+            If the region or area data are unavailable or invalid, or a
+            midpoint requires extrapolation more than two years beyond the data.
+        """
+        data_path = Path(__file__).with_name("dynamic_rgi7_area_km2.csv")
+        areas = pd.read_csv(data_path, index_col="region_no")
+        if not areas.index.is_unique:
+            raise ValueError("Dynamic RGI7 area data contains duplicate regions")
+        if self.rgi_id not in areas.index:
+            raise ValueError(f"No dynamic RGI7 area data for region {self.name}")
+
+        years = areas.columns.to_numpy(dtype=float)
+        # Convert integer years from CSV to closest glaciological year starts
+        years = self._convert_to_closest_glaciological_year(years)
+        
+        values = areas.loc[self.rgi_id].to_numpy(dtype=float)
+        if (
+            len(years) < 2
+            or not np.all(np.isfinite(years))
+            or not np.all(np.diff(years) > 0)
+            or not np.all(np.isfinite(values))
+            or np.any(values <= 0)
+        ):
+            raise ValueError(f"Invalid dynamic RGI7 area data for region {self.name}")
+
+        dates = (np.asarray(start_date) + np.asarray(end_date)) / 2
+        if not np.all(np.isfinite(dates)):
+            raise ValueError("Dynamic area adjustment requires finite interval midpoints")
+        if np.any((dates < years[0] - 2) | (dates > years[-1] + 2)):
+            raise ValueError("Dynamic area adjustment cannot extrapolate more than two years")
+
+        result = np.interp(dates, years, values)
+        result = np.where(
+            dates < years[0],
+            values[0] + (dates - years[0]) * (values[1] - values[0]) / (years[1] - years[0]),
+            result,
+        )
+        result = np.where(
+            dates > years[-1],
+            values[-1] + (dates - years[-1]) * (values[-1] - values[-2]) / (years[-1] - years[-2]),
+            result,
+        )
+        if np.any(result <= 0):
+            raise ValueError(f"Dynamic RGI7 area is not positive for region {self.name}")
+        return float(result) if result.ndim == 0 else result
 
     def __str__(self):
         return str(self.rgi_id) + "; " + self.name + "; " + self.long_name
@@ -383,8 +492,8 @@ REGIONS = {
         rgi7_area=99468,
         area_uncertainty_percentage=0.05,
         area_change=-0.34,
-        rgi5_area_reference_year=2001,
-        rgi6_area_reference_year=2001,
+        rgi5_area_reference_year=2002,
+        rgi6_area_reference_year=2002,
         rgi7_area_reference_year=2001,
         glaciological_year_start=0.75,
     ),

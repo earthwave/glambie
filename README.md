@@ -64,11 +64,30 @@ This creates the project environment in `.venv`, which VS Code can use as its Py
 uv run --locked pytest
 ```
 
-Run the local lint and formatting checks with:
+Run the local code-quality checks individually:
+
+#### Lint
+Ruff checks the Python code for lint errors:
 ```
 uv run --locked ruff check glambie tests .github/scripts
+```
+
+#### Formatting
+Check whether the Python code matches Ruff's formatting rules. This check reports
+files that need formatting but does not modify them:
+```
 uv run --locked ruff format --check glambie tests .github/scripts
+```
+
+#### Docstrings
+Pydoclint checks that docstrings follow the project's NumPy-style conventions:
+```
 uv run --locked pydoclint --skip-checking-short-docstrings=False --style=numpy glambie/ tests/ .github/scripts/
+```
+
+#### Type checking
+Ty checks the code for type errors:
+```
 uv run --locked ty check
 ```
 
@@ -104,19 +123,19 @@ If you wish to make a contribution but find that you are unable to push, please 
 
 After completing the Installation instructions above, you can use this package as follows:
 ```
-python -m glambie <config_file>
+uv run --locked python -m glambie <config_file>
 ```
 
 e.g. 
 
 For GlaMBIE-1:
 ```
-python -m glambie configuration/0_parent_config_glambie_1.yaml
+uv run --locked python -m glambie configuration/0_parent_config_glambie_1.yaml
 ```
 
 For GlaMBIE-2:
 ```
-python -m glambie configuration/0_parent_config_glambie_2.yaml
+uv run --locked python -m glambie configuration/0_parent_config_glambie_2.yaml
 ```
 
 ## Versioning and releases

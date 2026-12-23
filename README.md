@@ -64,7 +64,32 @@ This creates the project environment in `.venv`, which VS Code can use as its Py
 uv run --locked pytest
 ```
 
-Run the local code-quality checks individually:
+### Code-quality checks
+
+The checks below also run in CI. Run them from the repository root.
+
+#### Git hooks
+Install [prek](https://prek.j178.dev/installation/) and the repository's pre-commit hooks:
+```
+uv tool install prek
+prek install
+```
+
+The hooks run on applicable staged files when committing. Ruff's hooks format
+files and apply available lint fixes, so review and stage any changes before
+committing again. The other checks generally run against the whole project.
+To run all pre-commit hooks against all tracked files:
+```
+prek run --all-files
+```
+
+Pytest is skipped by default at commit time. To include it for a commit, set
+`RUN_TESTS_WITH_PREK=1`:
+```
+RUN_TESTS_WITH_PREK=1 git commit
+```
+
+You can also run the checks individually:
 
 #### Lint
 Ruff checks the Python code for lint errors:
@@ -83,6 +108,30 @@ uv run --locked ruff format --check glambie tests .github/scripts
 Pydoclint checks that docstrings follow the project's NumPy-style conventions:
 ```
 uv run --locked pydoclint --skip-checking-short-docstrings=False --style=numpy glambie/ tests/ .github/scripts/
+```
+
+#### Code duplication
+Arid checks for duplicated code:
+```
+uv run --locked arid .
+```
+
+#### Import contracts
+Import Linter checks the dependency rules between project modules:
+```
+uv run --locked lint-imports
+```
+
+#### Dependencies
+Deptry checks for dependency issues, such as missing or unused dependencies:
+```
+uv run --locked deptry .
+```
+
+#### Unused code
+Vulture looks for potentially unused code:
+```
+uv run --locked vulture glambie tests
 ```
 
 #### Type checking

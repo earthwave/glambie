@@ -29,6 +29,7 @@ setup(
     python_requires=">=3.11",
     license="MIT",
     packages=find_packages(),
+    package_data={"glambie.const": ["dynamic_rgi7_area_km2.csv"]},
     # note requirements listed ininstall_requires should be the *minimum required*
     # in order to allow pip to resolve multiple installed packages properly.
     # requirements.txt should contain a specific known working version instead.

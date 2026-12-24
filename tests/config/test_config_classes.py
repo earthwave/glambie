@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 
 from glambie.config.config_classes import GlambieRunConfig
 from glambie.config.config_classes import RegionRunConfig
@@ -49,6 +50,16 @@ def test_glambie_run_config_regions_from_file():
     assert config.regions[0].seasonal_correction_dataset["user_group"] == "wgms_sine"
 
 
+@pytest.mark.parametrize("area_change_type", ["static", "dynamic"])
+def test_glambie_run_config_area_change_type(area_change_type):
+    config_dict = yaml.safe_load(
+        Path("tests/test_data/configs/test_config.yaml").read_text()
+    )
+    config_dict["area_change_type"] = area_change_type
+    config = GlambieRunConfig.from_params(**config_dict)
+    assert config.area_change_type == area_change_type
+
+
 def test_glambie_run_config_region_disable_data_groups_override():
     yaml_abspath = os.path.join("tests", "test_data", "configs", "test_config.yaml")
     with open(yaml_abspath, "r") as fh:
@@ -69,6 +80,7 @@ def test_glambie_run_config_region_disable_data_groups_override():
 def test_write_glambie_run_config_to_yaml(tmp_path):
     yaml_abspath = os.path.join("tests", "test_data", "configs", "test_config.yaml")
     config = GlambieRunConfig.from_yaml(yaml_abspath)
+    config.area_change_type = "dynamic"
     config.regions[0].disable_data_groups = [GLAMBIE_DATA_GROUPS["gravimetry"]]
     config.save_to_yaml(str(tmp_path))
 
@@ -87,6 +99,7 @@ def test_write_glambie_run_config_to_yaml(tmp_path):
     assert raw["start_year"] == config.start_year
     assert raw["end_year"] == config.end_year
     assert raw["rgi_area_version"] == config.rgi_area_version
+    assert raw["area_change_type"] == config.area_change_type
     assert raw["method_to_extract_trends"] == config.method_to_extract_trends.value
     assert raw["seasonal_correction_method"] == config.seasonal_correction_method.value
 

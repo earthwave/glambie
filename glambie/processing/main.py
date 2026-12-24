@@ -110,6 +110,7 @@ def _run_regional_results(
                 combined_region_timeseries=combined_results_mwe,
                 output_path_handler=output_path_handler,
                 rgi_area_version=glambie_run_config.rgi_area_version,
+                area_change_type=glambie_run_config.area_change_type,
             )
             combined_regional_results_gt.append(combined_results_gt)
 

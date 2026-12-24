@@ -1,5 +1,5 @@
 import logging
-from typing import Tuple
+from typing import Literal, Tuple
 
 from glambie.config.config_classes import RegionRunConfig
 from glambie.const import constants
@@ -477,7 +477,9 @@ def convert_datasets_to_unit_mwe(
 
 
 def convert_datasets_to_unit_gt(
-    data_catalogue: DataCatalogue, rgi_area_version: int
+    data_catalogue: DataCatalogue,
+    rgi_area_version: int,
+    area_change_type: Literal["static", "dynamic"],
 ) -> DataCatalogue:
     """
     Convert all datasets in data catalogue to unit gt (Gigatonnes)
@@ -488,6 +490,9 @@ def convert_datasets_to_unit_gt(
         data catalogue to be converted
     rgi_area_version : int
         version of RGI area to use for area adjustment
+    area_change_type : {"static", "dynamic"},
+        Type of area adjustment applied, which must also be used
+        to remove it.
 
     Returns
     -------
@@ -497,7 +502,11 @@ def convert_datasets_to_unit_gt(
     datasets = []
     for ds in data_catalogue.datasets:
         # first remove area change
-        ds = ds.apply_or_remove_area_change(rgi_area_version, apply_area_change=False)
+        ds = ds.apply_or_remove_area_change(
+            rgi_area_version,
+            apply_area_change=False,
+            area_change_type=area_change_type,
+        )
         # then convert to gt with constant area
         datasets.append(
             ds.convert_timeseries_to_unit_gt(rgi_area_version=rgi_area_version)

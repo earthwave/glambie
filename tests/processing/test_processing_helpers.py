@@ -8,6 +8,7 @@ from glambie.processing.processing_helpers import (
     extend_annual_timeseries_if_shorter_than_time_window,
 )
 from glambie.processing.processing_helpers import convert_datasets_to_annual_trends
+from glambie.processing.processing_helpers import convert_datasets_to_unit_gt
 from glambie.const.constants import YearType, SeasonalCorrectionMethod
 from glambie.const.data_groups import GLAMBIE_DATA_GROUPS
 from glambie.data.data_catalogue import DataCatalogue
@@ -136,6 +137,28 @@ def example_catalogue_filled():
 def glambie_config():
     yaml_abspath = os.path.join("tests", "test_data", "configs", "test_config.yaml")
     return GlambieRunConfig.from_yaml(yaml_abspath)
+
+
+@pytest.mark.parametrize("area_change_type", ["static", "dynamic"])
+def test_convert_datasets_to_unit_gt_removes_selected_area_change(
+    example_catalogue_filled, area_change_type
+):
+    for ds in example_catalogue_filled.datasets:
+        ds.data.glacier_area_reference = None
+        ds.data.glacier_area_observed = None
+    adjusted_catalogue = DataCatalogue.from_list(
+        [
+            ds.apply_or_remove_area_change(7, area_change_type=area_change_type)
+            for ds in example_catalogue_filled.datasets
+        ]
+    )
+    result = convert_datasets_to_unit_gt(
+        adjusted_catalogue, 7, area_change_type=area_change_type
+    )
+    for original, converted in zip(example_catalogue_filled.datasets, result.datasets):
+        expected = original.convert_timeseries_to_unit_gt(rgi_area_version=7)
+        np.testing.assert_allclose(converted.data.changes, expected.data.changes)
+        assert not converted.area_change_applied
 
 
 def test_filter_catalogue_with_config_settings(example_catalogue_1, glambie_config):

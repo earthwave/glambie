@@ -1,4 +1,5 @@
 import logging
+from typing import Literal
 from glambie.config.config_classes import GlambieRunConfig
 from glambie.const.regions import REGIONS
 from glambie.data.data_catalogue import DataCatalogue
@@ -57,15 +58,21 @@ def run_global_results(
     )  # plus one to include until the end of the year, and not start
 
     global_timeseries_mwe = _combine_regional_results_into_global(
-        regional_results_catalogue_homogenized, glambie_run_config.rgi_area_version
+        regional_results_catalogue_homogenized,
+        glambie_run_config.rgi_area_version,
+        area_change_type=glambie_run_config.area_change_type,
     )
 
     # now convert to gigatonnes
     regional_results_catalogue_homogenized_gt = convert_datasets_to_unit_gt(
-        regional_results_catalogue_homogenized, glambie_run_config.rgi_area_version
+        regional_results_catalogue_homogenized,
+        glambie_run_config.rgi_area_version,
+        area_change_type=glambie_run_config.area_change_type,
     )
     global_timeseries_gt = _combine_regional_results_into_global(
-        regional_results_catalogue_homogenized_gt, glambie_run_config.rgi_area_version
+        regional_results_catalogue_homogenized_gt,
+        glambie_run_config.rgi_area_version,
+        area_change_type=glambie_run_config.area_change_type,
     )
 
     # plot and save to csv
@@ -193,7 +200,9 @@ def _homogenize_regional_results_to_calendar_year(
 
 
 def _combine_regional_results_into_global(
-    regional_results_catalogue: DataCatalogue, rgi_area_version: int
+    regional_results_catalogue: DataCatalogue,
+    rgi_area_version: int,
+    area_change_type: Literal["static", "dynamic"],
 ) -> Timeseries:
     """
     Combines all regional results into one global timeseries.
@@ -203,14 +212,18 @@ def _combine_regional_results_into_global(
     ----------
     regional_results_catalogue : DataCatalogue
         regional results (homogenized to the same year)
-        rgi_area_version : int
-            version of RGI area to use for area adjustment
+    rgi_area_version : int
+        version of RGI area to use for area adjustment
+    area_change_type : {"static", "dynamic"},
+        Type of area adjustment used to weight regional results
 
     Returns
     -------
     Timeseries
         Globally aggregated timeseries in input unit
     """
+    if area_change_type not in ("static", "dynamic"):
+        raise ValueError(f"Unsupported area_change_type: {area_change_type}")
     assert regional_results_catalogue.datasets_are_same_unit()
     assert regional_results_catalogue.datasets_are_same_uncertainty_level(95), (
         "Regional results must all be sigma-2 (95%) uncertainty level before combining into global."
@@ -232,12 +245,16 @@ def _combine_regional_results_into_global(
     for df, ds in zip(catalogue_dfs, regional_results_catalogue.datasets):
         if regional_results_catalogue.datasets[0].unit.lower() == "mwe":
             # make list of adjusted areas
-            adjusted_areas = [
-                ds.region.get_adjusted_area(
-                    start_date, end_date, rgi_area_version=rgi_area_version
+            if area_change_type == "dynamic":
+                adjusted_areas = ds.region.get_dynamic_adjusted_area(
+                    df["start_dates"].to_numpy(), df["end_dates"].to_numpy()
                 )
-                for start_date, end_date in zip(df["start_dates"], df["end_dates"])
-            ]
+            else:
+                adjusted_areas = ds.region.get_static_adjusted_area(
+                    df["start_dates"].to_numpy(),
+                    df["end_dates"].to_numpy(),
+                    rgi_area_version=rgi_area_version,
+                )
             # multiply changes and errors with area for each region
             df["changes"] = df["changes"] * adjusted_areas
             df["errors"] = (

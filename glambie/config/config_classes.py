@@ -132,7 +132,7 @@ class GlambieRunConfig(Config):
     rgi_area_version: int
     method_to_extract_trends: str
     seasonal_correction_method: str
-    area_change_type: Literal["static", "dynamic"] = "static"
+    area_change_type: Literal["static", "dynamic"]
 
     @classmethod
     def from_params(cls: type[Config], **config_obj):

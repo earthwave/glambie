@@ -132,12 +132,14 @@ class GlambieRunConfig(Config):
     rgi_area_version: int
     method_to_extract_trends: str
     seasonal_correction_method: str
+    area_change_type: Literal["static", "dynamic"] = "static"
 
     @classmethod
     def from_params(cls: type[Config], **config_obj):
         # validate we get expected values
         cls._validate_dict(config_obj)
         config_obj = cls(**config_obj)
+        config_obj._init_area_change_type()
         config_obj._init_datagroups()
         config_obj._init_method_to_extract_trends()
         config_obj._init_seasonal_correction_method()
@@ -164,6 +166,12 @@ class GlambieRunConfig(Config):
             self.seasonal_correction_method = SeasonalCorrectionMethod(
                 self.seasonal_correction_method
             )
+
+    def _init_area_change_type(self):
+        if self.area_change_type not in ("static", "dynamic"):
+            error_msg = f"Unsupported area_change_type: {self.area_change_type}"
+            log.error(error_msg)
+            raise ValueError(error_msg)
 
     def _init_glambie_region_run_settings(self):
         new_regions = []

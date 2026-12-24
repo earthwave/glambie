@@ -170,7 +170,7 @@ def run_one_region(
             # apply area change
             trend_combined = trend_combined.apply_or_remove_area_change(
                 glambie_run_config.rgi_area_version,
-                apply_area_change=True,
+                area_change_operation="apply",
                 area_change_type=glambie_run_config.area_change_type,
             )
             # save out with area change applied
@@ -399,7 +399,7 @@ def convert_and_save_one_region_to_gigatonnes(
     combined_region_timeseries_gt = (
         combined_region_timeseries.apply_or_remove_area_change(
             rgi_area_version=rgi_area_version,
-            apply_area_change=False,
+            area_change_operation="remove",
             area_change_type=area_change_type,
         )
     )

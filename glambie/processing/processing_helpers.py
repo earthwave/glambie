@@ -504,7 +504,7 @@ def convert_datasets_to_unit_gt(
         # first remove area change
         ds = ds.apply_or_remove_area_change(
             rgi_area_version,
-            apply_area_change=False,
+            area_change_operation="remove",
             area_change_type=area_change_type,
         )
         # then convert to gt with constant area

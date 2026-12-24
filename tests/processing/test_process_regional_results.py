@@ -59,7 +59,7 @@ def test_regional_run_applies_and_removes_configured_area_change(
     results_mwe, results_gt = _run_regional_results(config, catalogue, None)
 
     expected_mwe = original.apply_or_remove_area_change(
-        7, area_change_type=area_change_type
+        7, area_change_operation="apply", area_change_type=area_change_type
     )
     expected_gt = original.convert_timeseries_to_unit_gt(rgi_area_version=7)
     np.testing.assert_allclose(

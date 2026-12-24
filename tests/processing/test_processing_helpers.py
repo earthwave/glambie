@@ -148,7 +148,9 @@ def test_convert_datasets_to_unit_gt_removes_selected_area_change(
         ds.data.glacier_area_observed = None
     adjusted_catalogue = DataCatalogue.from_list(
         [
-            ds.apply_or_remove_area_change(7, area_change_type=area_change_type)
+            ds.apply_or_remove_area_change(
+                7, area_change_operation="apply", area_change_type=area_change_type
+            )
             for ds in example_catalogue_filled.datasets
         ]
     )

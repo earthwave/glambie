@@ -61,7 +61,7 @@ def example_catalogue():
 
 def test_combine_regional_results_into_global_in_mwe(example_catalogue):
     combined_result = _combine_regional_results_into_global(
-        regional_results_catalogue=example_catalogue, rgi_area_version=7
+        regional_results_catalogue=example_catalogue, rgi_area_version=7, area_change_type="static"
     )
     dataset1 = example_catalogue.datasets[0]
     dataset2 = example_catalogue.datasets[1]
@@ -86,7 +86,7 @@ def test_combine_regional_results_into_global_in_mwe(example_catalogue):
 
 def test_combine_regional_results_into_global_in_mwe_errors(example_catalogue):
     combined_result = _combine_regional_results_into_global(
-        regional_results_catalogue=example_catalogue, rgi_area_version=7
+        regional_results_catalogue=example_catalogue, rgi_area_version=7, area_change_type="static"
     )
     dataset1 = example_catalogue.datasets[0]
     dataset2 = example_catalogue.datasets[1]
@@ -146,7 +146,7 @@ def test_combine_regional_results_into_global_in_gt(example_catalogue):
     example_catalogue.datasets[0].unit = "Gt"
     example_catalogue.datasets[1].unit = "Gt"
     combined_result = _combine_regional_results_into_global(
-        regional_results_catalogue=example_catalogue, rgi_area_version=7
+        regional_results_catalogue=example_catalogue, rgi_area_version=7, area_change_type="static"
     )
     dataset1 = example_catalogue.datasets[0]
     dataset2 = example_catalogue.datasets[1]
@@ -166,7 +166,7 @@ def test_run_global_results_saves_csv2(tmp_path, example_catalogue, area_change_
     for index, dataset in enumerate(example_catalogue.datasets):
         dataset.area_change_applied = False
         example_catalogue.datasets[index] = dataset.apply_or_remove_area_change(
-            7, area_change_type=area_change_type
+            7, area_change_operation="apply", area_change_type=area_change_type
         )
 
     # patch _homogenize_regional_results_to_calendar_year as we don't have a seasonal calibration datasets

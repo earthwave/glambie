@@ -330,6 +330,35 @@ def test_average_timeseries_in_catalogue_both_same(example_catalogue_small):
     )
 
 
+def test_average_preserves_dynamic_area_change_type(example_catalogue_small):
+    example_catalogue_small.load_all_data()
+    original = example_catalogue_small.datasets[0]
+    adjusted = original.apply_or_remove_area_change(7, area_change_operation="apply", area_change_type="dynamic")
+    example_catalogue_small.datasets[0] = adjusted
+
+    combined, _ = example_catalogue_small.average_timeseries_in_catalogue(remove_trend=False)
+    with pytest.raises(ValueError, match="type"):
+        combined.apply_or_remove_area_change(7, area_change_operation="remove", area_change_type="static")
+    restored = combined.apply_or_remove_area_change(
+        7, area_change_operation="remove", area_change_type="dynamic"
+    )
+    np.testing.assert_allclose(restored.data.changes, original.data.changes)
+
+
+def test_average_rejects_mixed_dynamic_area_change_types(example_catalogue_small):
+    example_catalogue_small.load_all_data()
+    original = example_catalogue_small.datasets[0]
+    example_catalogue_small.datasets[0] = original.apply_or_remove_area_change(
+        7, area_change_operation="apply", area_change_type="dynamic"
+    )
+    example_catalogue_small.datasets.append(
+        original.apply_or_remove_area_change(7, area_change_operation="apply", area_change_type="static")
+    )
+
+    with pytest.raises(ValueError, match="different area change adjustments"):
+        example_catalogue_small.average_timeseries_in_catalogue(remove_trend=False)
+
+
 def test_average_timeseries_in_catalogue_example_with_doubled(example_catalogue_small):
     example_catalogue_small.load_all_data()
     example_catalogue_small.datasets.append(

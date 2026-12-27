@@ -87,7 +87,7 @@ def test_get_dynamic_adjusted_area_uses_interval_midpoint():
     #        = 10668.89 + 0.75 * (-43.53) / 1.0
     #        = 10668.89 - 32.6475 ≈ 10636.24
     
-    result = region.get_dynamic_adjusted_area(2010, 2011)
+    result = region.get_dynamic_adjusted_area(2010, 2011, rgi_area_version=7)
     expected = 10668.892126415349 + 0.75 * (
         10625.358146798522 - 10668.892126415349
     )

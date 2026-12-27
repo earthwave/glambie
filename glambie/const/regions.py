@@ -110,19 +110,21 @@ class RGIRegion:
         return float(result) if result.ndim == 0 else result
 
     def get_dynamic_adjusted_area(
-        self, start_date: float | np.ndarray, end_date: float | np.ndarray
+        self, start_date: float | np.ndarray, end_date: float | np.ndarray, rgi_area_version: int
     ) -> float | np.ndarray:
-        """Calculate dynamically adjusted RGI7 areas from annual regional data.
+        """Calculate dynamically adjusted areas from annual regional data.
 
         Parameters
         ----------
         start_date, end_date : float or np.ndarray
             Start and end dates of each interval, as decimal years.
+        rgi_area_version : int
+            RGI version (5, 6, or 7).
 
         Returns
         -------
         float or np.ndarray
-            Area in km2, interpolated at each midpoint.
+            Area in km2, interpolated at each midpoint between each start and end date.
 
         Raises
         ------
@@ -130,12 +132,23 @@ class RGIRegion:
             If the region or area data are unavailable or invalid, or a
             midpoint requires extrapolation more than two years beyond the data.
         """
-        data_path = Path(__file__).with_name("dynamic_rgi7_area_km2.csv")
+        if rgi_area_version not in (5, 6, 7):
+            raise ValueError(f"Unsupported RGI area version: {rgi_area_version}")
+        
+        # Determine which file to use
+        if rgi_area_version in (5, 6):
+            data_filename = "dynamic_rgi6_area_km2.csv"
+            version_label = "RGI6/5"
+        else:
+            data_filename = "dynamic_rgi7_area_km2.csv"
+            version_label = "RGI7"
+        
+        data_path = Path(__file__).with_name(data_filename)
         areas = pd.read_csv(data_path, index_col="region_no")
         if not areas.index.is_unique:
-            raise ValueError("Dynamic RGI7 area data contains duplicate regions")
+            raise ValueError(f"Dynamic {version_label} area data contains duplicate regions")
         if self.rgi_id not in areas.index:
-            raise ValueError(f"No dynamic RGI7 area data for region {self.name}")
+            raise ValueError(f"No dynamic {version_label} area data for region {self.name}")
 
         years = areas.columns.to_numpy(dtype=float)
         # Convert integer years from CSV to closest glaciological year starts
@@ -149,7 +162,7 @@ class RGIRegion:
             or not np.all(np.isfinite(values))
             or np.any(values <= 0)
         ):
-            raise ValueError(f"Invalid dynamic RGI7 area data for region {self.name}")
+            raise ValueError(f"Invalid dynamic {version_label} area data for region {self.name}")
 
         dates = (np.asarray(start_date) + np.asarray(end_date)) / 2
         if not np.all(np.isfinite(dates)):
@@ -169,7 +182,7 @@ class RGIRegion:
             result,
         )
         if np.any(result <= 0):
-            raise ValueError(f"Dynamic RGI7 area is not positive for region {self.name}")
+            raise ValueError(f"Dynamic {version_label} area is not positive for region {self.name}")
         return float(result) if result.ndim == 0 else result
 
     def __str__(self):

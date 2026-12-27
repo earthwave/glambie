@@ -228,10 +228,20 @@ def _combine_regional_results_into_global(
     assert regional_results_catalogue.datasets_are_same_uncertainty_level(95), (
         "Regional results must all be sigma-2 (95%) uncertainty level before combining into global."
     )
+    assert regional_results_catalogue.datasets_are_same_rgi_area_version(), (
+        "All datasets must use the same RGI area version"
+    )
     assert (
         regional_results_catalogue.datasets[0].unit == "mwe"
         or regional_results_catalogue.datasets[0].unit.lower() == "gt"
     )
+
+    # Assert all datasets use the same RGI area version
+    for ds in regional_results_catalogue.datasets:
+        assert ds.rgi_version == rgi_area_version, (
+            f"Dataset {ds.name} uses rgi_version={ds.rgi_version}, "
+            f"but expected {rgi_area_version}"
+        )
 
     if regional_results_catalogue.datasets[0].unit == "mwe":
         for ds in regional_results_catalogue.datasets:
@@ -247,7 +257,7 @@ def _combine_regional_results_into_global(
             # make list of adjusted areas
             if area_change_type == "dynamic":
                 adjusted_areas = ds.region.get_dynamic_adjusted_area(
-                    df["start_dates"].to_numpy(), df["end_dates"].to_numpy()
+                    df["start_dates"].to_numpy(), df["end_dates"].to_numpy(), rgi_area_version=rgi_area_version
                 )
             else:
                 adjusted_areas = ds.region.get_static_adjusted_area(

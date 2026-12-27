@@ -321,6 +321,23 @@ class DataCatalogue:
         else:
             return True
 
+    def datasets_are_same_rgi_area_version(self):
+        """
+        Checks if all datasets within catalogue have the same RGI area version.
+
+        Returns
+        -------
+        bool
+            True if all datasets have the same RGI area version, False otherwise.
+        """
+        if len(self.datasets) > 0:
+            rgi_version = self.datasets[0].rgi_version
+            return all(
+                dataset.rgi_version == rgi_version for dataset in self.datasets
+            )
+        else:
+            return True
+
     def get_common_period_of_datasets(self) -> Tuple[np.array, np.array]:
         """
         Calculates arrays of the common period in all datasets of the catalogue
@@ -426,8 +443,11 @@ class DataCatalogue:
             If timeseries within catalogue are not all the same unit.
         ValueError
             If timeseries within catalogue are not all provided at sigma-2 (95%) uncertainty level.
+        ValueError
+            If timeseries within catalogue are not all using the same RGI area version.
+        ValueError
+            If timeseries within catalogue have different area change adjustments.
         """
-
         if not self.datasets_are_same_unit():
             raise ValueError(
                 "Timeseries within catalogue need to be same unit before performing this operation."
@@ -437,6 +457,14 @@ class DataCatalogue:
                 "Timeseries within catalogue need to be sigma-2 (95%) "
                 "uncertainty level before performing this operation."
             )
+        if not self.datasets_are_same_rgi_area_version():
+            raise ValueError(
+                "All datasets must use the same RGI area version before averaging."
+            )
+        adjustments = [ds._area_change_adjustment for ds in self.datasets]
+        if any(adjustment and adjustment[0] == "dynamic" for adjustment in adjustments):
+            if len(set(adjustments)) != 1 or not all(ds.area_change_applied for ds in self.datasets):
+                raise ValueError("Cannot average timeseries with different area change adjustments.")
 
         # merge all dataframes
         catalogue_dfs = [ds.data.as_dataframe() for ds in self.datasets]
@@ -554,7 +582,7 @@ class DataCatalogue:
             0
         ]  # use this as a reference for filling metadata
 
-        return Timeseries(
+        combined_timeseries = Timeseries(
             region=reference_dataset_for_metadata.region,
             data_group=out_data_group,
             data=ts_data,
@@ -562,7 +590,9 @@ class DataCatalogue:
             user_group=out_user_group,
             area_change_applied=reference_dataset_for_metadata.area_change_applied,
             uncertainty_level=reference_dataset_for_metadata.uncertainty_level
-        ), data_catalogue_out
+        )
+        combined_timeseries._area_change_adjustment = reference_dataset_for_metadata._area_change_adjustment
+        return combined_timeseries, data_catalogue_out
 
     def convert_all_datasets_to_uncertainty_level(
         self, target_uncertainty_level: int

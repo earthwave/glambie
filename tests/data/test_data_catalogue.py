@@ -505,3 +505,49 @@ def test_get_common_period_of_datasets_with_gaps(example_catalogue_small):
     expected_end_dates = [*expected_end_dates[:2], expected_end_dates[3]]
     assert np.array_equal(common_start_dates, expected_start_dates)
     assert np.array_equal(common_end_dates, expected_end_dates)
+
+
+def test_convert_all_datasets_to_rgi_area_version():
+    """
+    Test that convert_all_datasets_to_rgi_area_version converts all datasets
+    to the target RGI version, even when input datasets have different versions.
+    """
+    from glambie.const.regions import REGIONS_BY_ID
+    from glambie.data.timeseries import Timeseries
+
+    region = REGIONS_BY_ID[6]  # Iceland
+    data = TimeseriesData(
+        start_dates=np.array([2010, 2011]),
+        end_dates=np.array([2011, 2012]),
+        changes=np.array([1.0, 2.0]),
+        errors=np.array([0.1, 0.2])
+    )
+
+    # Create datasets with different RGI versions
+    ts_rgi5 = Timeseries(
+        region=region, data=data, rgi_version=5, user='test1', data_group='altimetry'
+    )
+    ts_rgi6 = Timeseries(
+        region=region, data=data, rgi_version=6, user='test2', data_group='altimetry'
+    )
+    ts_rgi7 = Timeseries(
+        region=region, data=data, rgi_version=7, user='test3', data_group='altimetry'
+    )
+
+    catalogue = DataCatalogue.from_list([ts_rgi5, ts_rgi6, ts_rgi7])
+
+    # Verify initial RGI versions are mixed
+    initial_versions = [ds.rgi_version for ds in catalogue.datasets]
+    assert initial_versions == [5, 6, 7], f"Expected [5, 6, 7], got {initial_versions}"
+
+    # Convert all to RGI version 6
+    converted_catalogue = catalogue.convert_all_datasets_to_rgi_area_version(6)
+
+    # Verify all datasets now have RGI version 6
+    converted_versions = [ds.rgi_version for ds in converted_catalogue.datasets]
+    assert all(v == 6 for v in converted_versions), (
+        f"Expected all datasets to have rgi_version=6, got {converted_versions}"
+    )
+    assert len(converted_catalogue.datasets) == 3, (
+        "Expected 3 datasets in converted catalogue"
+    )

@@ -338,6 +338,36 @@ class DataCatalogue:
         else:
             return True
 
+    def convert_all_datasets_to_rgi_area_version(
+        self, target_rgi_version: int
+    ) -> "DataCatalogue":
+        """
+        Convert all datasets in the catalogue to use the same RGI area version.
+
+        Note: This is a placeholder implementation that reassigns all datasets to the
+        target RGI version without performing actual area homogenisation. In future
+        versions, this should include actual area conversion between RGI versions
+        (e.g., using interpolation or area adjustment factors).
+
+        Parameters
+        ----------
+        target_rgi_version : int
+            Target RGI version to convert all datasets to (e.g., 5, 6, or 7)
+
+        Returns
+        -------
+        DataCatalogue
+            New data catalogue with all datasets set to the target RGI version
+        """
+        datasets = []
+        for ds in self.datasets:
+            # For now, just reassign the RGI version without changing the actual areas
+            # TODO: Implement actual area homogenisation between RGI versions
+            ds_copy = ds.copy()
+            ds_copy.rgi_version = target_rgi_version
+            datasets.append(ds_copy)
+        return DataCatalogue.from_list(datasets, base_path=self._base_path)
+
     def get_common_period_of_datasets(self) -> Tuple[np.array, np.array]:
         """
         Calculates arrays of the common period in all datasets of the catalogue

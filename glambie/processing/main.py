@@ -45,6 +45,11 @@ def run_glambie_assessment(
     # Convert all datasets to sigma 2 (95%) uncertainty level
     data_catalogue = data_catalogue_original.convert_all_datasets_to_uncertainty_level(95)
 
+    # Spatial homogenisation: Convert all datasets to the same RGI area version, as specified in the config file
+    data_catalogue = data_catalogue.convert_all_datasets_to_rgi_area_version(
+        glambie_run_config.rgi_area_version
+    )
+
     # run regional results
     results_catalogue_combined_per_region_mwe, _ = _run_regional_results(
         glambie_run_config,

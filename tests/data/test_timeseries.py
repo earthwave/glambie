@@ -777,10 +777,10 @@ def test_dynamic_area_change_interpolates_and_round_trips(example_timeseries_ing
     val_2011 = 10625.358146798522
 
     midpoints = np.array([2010.15, 2010.25])
-    adjusted_areas = (val_2010 +
-                      (midpoints - csv_year_1_converted) *
-                      (val_2011 - val_2010) /
-                      (csv_year_2_converted - csv_year_1_converted))
+    adjusted_areas = (val_2010
+                      + (midpoints - csv_year_1_converted)
+                      * (val_2011 - val_2010)
+                      / (csv_year_2_converted - csv_year_1_converted))
     expected = original.data.changes * original.region.rgi7_area / adjusted_areas
     np.testing.assert_allclose(result.data.changes, expected)
     restored = result.apply_or_remove_area_change(

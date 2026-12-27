@@ -29,7 +29,7 @@ def example_catalogue():
         remarks=None,
     )
     ts1 = Timeseries(
-        rgi_version=6,
+        rgi_version=7,
         unit="mwe",
         data_group=GLAMBIE_DATA_GROUPS["combination"],
         data=data1,
@@ -48,7 +48,7 @@ def example_catalogue():
         remarks=None,
     )
     ts2 = Timeseries(
-        rgi_version=6,
+        rgi_version=7,
         unit="mwe",
         data_group=GLAMBIE_DATA_GROUPS["combination"],
         data=data2,
@@ -125,7 +125,8 @@ def test_combine_regional_results_into_global_uses_dynamic_areas(example_catalog
     areas = np.array(
         [
             ds.region.get_dynamic_adjusted_area(
-                np.asarray(ds.data.start_dates), np.asarray(ds.data.end_dates)
+                np.asarray(ds.data.start_dates), np.asarray(ds.data.end_dates),
+                rgi_area_version=7
             )
             for ds in example_catalogue.datasets
         ]

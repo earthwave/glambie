@@ -702,7 +702,7 @@ def test_apply_area_change(example_timeseries_ingested):
     assert timeseries_area_change.area_change_applied
 
 
-@pytest.mark.parametrize("rgi, reference_year", [(5, 1990), (6, 2000), (7, 2010)])
+@pytest.mark.parametrize(("rgi", "reference_year"), [(5, 1990), (6, 2000), (7, 2010)])
 def test_apply_area_change_uses_version_reference_year(
     example_timeseries_ingested, rgi, reference_year
 ):
@@ -775,9 +775,12 @@ def test_dynamic_area_change_interpolates_and_round_trips(example_timeseries_ing
     csv_year_2_converted = original.region._convert_to_closest_glaciological_year(2011.0)
     val_2010 = 10668.892126415349
     val_2011 = 10625.358146798522
-    
+
     midpoints = np.array([2010.15, 2010.25])
-    adjusted_areas = val_2010 + (midpoints - csv_year_1_converted) * (val_2011 - val_2010) / (csv_year_2_converted - csv_year_1_converted)
+    adjusted_areas = (val_2010 +
+                      (midpoints - csv_year_1_converted) *
+                      (val_2011 - val_2010) /
+                      (csv_year_2_converted - csv_year_1_converted))
     expected = original.data.changes * original.region.rgi7_area / adjusted_areas
     np.testing.assert_allclose(result.data.changes, expected)
     restored = result.apply_or_remove_area_change(

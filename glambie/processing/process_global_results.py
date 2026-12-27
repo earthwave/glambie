@@ -239,7 +239,7 @@ def _combine_regional_results_into_global(
     # Assert all datasets use the same RGI area version
     for ds in regional_results_catalogue.datasets:
         assert ds.rgi_version == rgi_area_version, (
-            f"Dataset {ds.name} uses rgi_version={ds.rgi_version}, "
+            f"Dataset ({ds.user}, {ds.data_group}) uses rgi_version={ds.rgi_version}, "
             f"but expected {rgi_area_version}"
         )
 

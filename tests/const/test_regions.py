@@ -86,10 +86,9 @@ def test_get_dynamic_adjusted_area_uses_interval_midpoint():
     # result = 10668.89 + (2010.5 - 2009.75) * (10625.36 - 10668.89) / (2010.75 - 2009.75)
     #        = 10668.89 + 0.75 * (-43.53) / 1.0
     #        = 10668.89 - 32.6475 ≈ 10636.24
-    
+
     result = region.get_dynamic_adjusted_area(2010, 2011, rgi_area_version=7)
     expected = 10668.892126415349 + 0.75 * (
         10625.358146798522 - 10668.892126415349
     )
     assert result == pytest.approx(expected, rel=1e-6)
-

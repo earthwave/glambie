@@ -462,9 +462,10 @@ class DataCatalogue:
                 "All datasets must use the same RGI area version before averaging."
             )
         adjustments = [ds._area_change_adjustment for ds in self.datasets]
-        if any(adjustment and adjustment[0] == "dynamic" for adjustment in adjustments):
-            if len(set(adjustments)) != 1 or not all(ds.area_change_applied for ds in self.datasets):
-                raise ValueError("Cannot average timeseries with different area change adjustments.")
+        if (any(adjustment and adjustment[0] == "dynamic" for adjustment in adjustments) and
+                (len(set(adjustments)) != 1 or
+                 not all(ds.area_change_applied for ds in self.datasets))):
+            raise ValueError("Cannot average timeseries with different area change adjustments.")
 
         # merge all dataframes
         catalogue_dfs = [ds.data.as_dataframe() for ds in self.datasets]

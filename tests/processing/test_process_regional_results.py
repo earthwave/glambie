@@ -38,22 +38,22 @@ def test_regional_run_applies_and_removes_configured_area_change(
     monkeypatch.setattr(
         process_regional_results,
         "prepare_seasonal_calibration_dataset",
-        lambda *args, **kwargs: original.copy(),
+        lambda *_, **__: original.copy(),
     )
     monkeypatch.setattr(
         process_regional_results,
         "_prepare_consensus_variability_for_one_region",
-        lambda **kwargs: original.copy(),
+        lambda **__: original.copy(),
     )
     monkeypatch.setattr(
         process_regional_results,
         "filter_catalogue_with_config_settings",
-        lambda **kwargs: (catalogue.copy(), catalogue.copy()),
+        lambda **__: (catalogue.copy(), catalogue.copy()),
     )
     monkeypatch.setattr(
         process_regional_results,
         "_run_region_timeseries_for_one_source",
-        lambda **kwargs: original.copy(),
+        lambda **__: original.copy(),
     )
 
     results_mwe, results_gt = _run_regional_results(config, catalogue, None)

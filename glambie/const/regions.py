@@ -91,22 +91,22 @@ class RGIRegion:
         """
         year_array = np.asarray(year, dtype=float)
         year_int = np.floor(year_array).astype(int)
-        
+
         # For a given integer year N, the two candidate glaciological year starts are:
         # Option 1: (N - 1) + glaciological_year_start  (e.g., 1999.75)
         # Option 2: N + glaciological_year_start         (e.g., 2000.75)
         # We pick the one closest to the original year
-        
+
         glac_year_1 = (year_int - 1) + self.glaciological_year_start
         glac_year_2 = year_int + self.glaciological_year_start
-        
+
         # Distance from the original year to each candidate
         dist_1 = np.abs(year_array - glac_year_1)
         dist_2 = np.abs(year_array - glac_year_2)
-        
+
         # Choose the closer one
         result = np.where(dist_1 <= dist_2, glac_year_1, glac_year_2)
-        
+
         return float(result) if result.ndim == 0 else result
 
     def get_dynamic_adjusted_area(
@@ -134,7 +134,7 @@ class RGIRegion:
         """
         if rgi_area_version not in (5, 6, 7):
             raise ValueError(f"Unsupported RGI area version: {rgi_area_version}")
-        
+
         # Determine which file to use
         if rgi_area_version in (5, 6):
             data_filename = "dynamic_rgi6_area_km2.csv"
@@ -142,7 +142,7 @@ class RGIRegion:
         else:
             data_filename = "dynamic_rgi7_area_km2.csv"
             version_label = "RGI7"
-        
+
         data_path = Path(__file__).with_name(data_filename)
         areas = pd.read_csv(data_path, index_col="region_no")
         if not areas.index.is_unique:
@@ -153,7 +153,7 @@ class RGIRegion:
         years = areas.columns.to_numpy(dtype=float)
         # Convert integer years from CSV to closest glaciological year starts
         years = self._convert_to_closest_glaciological_year(years)
-        
+
         values = areas.loc[self.rgi_id].to_numpy(dtype=float)
         if (
             len(years) < 2

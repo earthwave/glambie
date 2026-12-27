@@ -620,7 +620,8 @@ class DataCatalogue:
             unit=reference_dataset_for_metadata.unit,
             user_group=out_user_group,
             area_change_applied=reference_dataset_for_metadata.area_change_applied,
-            uncertainty_level=reference_dataset_for_metadata.uncertainty_level
+            uncertainty_level=reference_dataset_for_metadata.uncertainty_level,
+            rgi_version=reference_dataset_for_metadata.rgi_version
         )
         combined_timeseries._area_change_adjustment = reference_dataset_for_metadata._area_change_adjustment
         return combined_timeseries, data_catalogue_out

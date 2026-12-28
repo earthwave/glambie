@@ -1,7 +1,9 @@
-from glambie.const.regions import REGIONS, REGIONS_BY_ID, REGIONS_BY_SHORT_NAME
 from dataclasses import replace
+
 import numpy as np
 import pytest
+
+from glambie.const.regions import REGIONS, REGIONS_BY_ID, REGIONS_BY_SHORT_NAME
 
 
 def test_get_region_by_short_name():
@@ -21,7 +23,7 @@ def test_get_region_by_name():
 
 
 @pytest.mark.parametrize("rgi", [5, 6, 7])
-def test_get_static_adjusted_area(rgi):
+def test_get_static_adjusted_area(rgi: int):
     region = replace(
         REGIONS["new_zealand"],
         rgi5_area_reference_year=1990,
@@ -44,12 +46,8 @@ def test_get_static_adjusted_area(rgi):
         end_date=reference_year + 2,
         rgi_area_version=rgi,
     )
-    assert (
-        adjusted_area_2_years < expected_result
-    )  # area should now have gotten smaller
-    expected_value = (
-        expected_result + 1 * (region.area_change / 100) * expected_result
-    )  # calcualate expected value
+    assert adjusted_area_2_years < expected_result  # area should now have gotten smaller
+    expected_value = expected_result + 1 * (region.area_change / 100) * expected_result  # calcualate expected value
     assert adjusted_area_2_years == expected_value
 
     # reference year +4 years is expected to have double of the change than +2 years (as adjustement is assumed linear)
@@ -88,7 +86,5 @@ def test_get_dynamic_adjusted_area_uses_interval_midpoint():
     #        = 10668.89 - 32.6475 ≈ 10636.24
 
     result = region.get_dynamic_adjusted_area(2010, 2011, rgi_area_version=7)
-    expected = 10668.892126415349 + 0.75 * (
-        10625.358146798522 - 10668.892126415349
-    )
+    expected = 10668.892126415349 + 0.75 * (10625.358146798522 - 10668.892126415349)
     assert result == pytest.approx(expected, rel=1e-6)

@@ -1,12 +1,16 @@
-from glambie.data.data_catalogue import DataCatalogue
-import pandas as pd
+"""Helpers for calibrating and combining timeseries catalogues."""
+
+import copy
+
 import numpy as np
+import pandas as pd
+
+from glambie.data.data_catalogue import DataCatalogue
+from glambie.data.timeseries import Timeseries, TimeseriesData
 from glambie.util.timeseries_combination_helpers import (
     calibrate_timeseries_with_trends,
     combine_calibrated_timeseries,
 )
-from glambie.data.timeseries import TimeseriesData, Timeseries
-import copy
 
 
 def calibrate_timeseries_with_trends_catalogue(
@@ -29,16 +33,11 @@ def calibrate_timeseries_with_trends_catalogue(
 
     Raises
     ------
-        ValueError
-            If trends are not all the same unit.
-        ValueError
-            If trends are not all provided at sigma-2 (95%) uncertainty level.
+    ValueError
+        If the trends do not all use the same unit or sigma-2 (95%) uncertainty level.
     """
-
     if not catalogue_with_trends.datasets_are_same_unit():
-        raise ValueError(
-            "Trends within catalogue all need to be the same unit before performing this operation."
-        )
+        raise ValueError("Trends within catalogue all need to be the same unit before performing this operation.")
     if not catalogue_with_trends.datasets_are_same_uncertainty_level(95):
         raise ValueError(
             "Trends within catalogue all need to be sigma-2 (95%) uncertainty level before performing this operation."
@@ -65,37 +64,29 @@ def calibrate_timeseries_with_trends_catalogue(
                 "changes": mean_calibrated_ts,
             }
         )
-        df_mean_calibrated_na_removed = df_mean_calibrated[
-            ~df_mean_calibrated["changes"].isna()
-        ]
+        df_mean_calibrated_na_removed = df_mean_calibrated[~df_mean_calibrated["changes"].isna()]
 
         # CALCULATE UNCERTAINTIES
         # The uncertainty of a calibrated time series is calculated by combining
         # the uncertainties of the anomalies and of the long-term trend
         df_trends = ds.data.as_dataframe()
         trend_uncertainties = df_trends.errors  # remove na lines
-        calibration_timeseries_uncertainties = calibration_timeseries.data.errors[
-            ~df_mean_calibrated["changes"].isna()
-        ]
+        calibration_timeseries_uncertainties = calibration_timeseries.data.errors[~df_mean_calibrated["changes"].isna()]
         # now convert trend uncertainties to same temporal unit as calibration_timeseries, e.g. annual
         trend_timeperiod = np.mean(df_trends.end_dates - df_trends.start_dates)
         desired_timeperiod = calibration_timeseries.data.max_temporal_resolution
-        trend_error_resampled = trend_uncertainties * (
-            desired_timeperiod / trend_timeperiod
-        )
+        trend_error_resampled = trend_uncertainties * (desired_timeperiod / trend_timeperiod)
         df_trends["error_resampled"] = trend_error_resampled
         trend_uncertainties_resampled = []
         # add the correct uncertainties to match the years from the calibrated timeseries
         for _, row in df_mean_calibrated_na_removed.iterrows():
             err = df_trends[
-                (row.start_dates >= df_trends.start_dates)
-                & (row.end_dates <= df_trends.end_dates)
+                (row.start_dates >= df_trends.start_dates) & (row.end_dates <= df_trends.end_dates)
             ].error_resampled.iloc[0]
             trend_uncertainties_resampled.append(err)
         # combine both uncertainties following the law of random error propagation
         uncertainties_calibrated_series = (
-            np.array(trend_uncertainties_resampled) ** 2
-            + np.array(calibration_timeseries_uncertainties) ** 2
+            np.array(trend_uncertainties_resampled) ** 2 + np.array(calibration_timeseries_uncertainties) ** 2
         ) ** 0.5
 
         ds_copy = copy.deepcopy(ds)
@@ -111,5 +102,4 @@ def calibrate_timeseries_with_trends_catalogue(
         )
         calibrated_series.append(ds_copy)
 
-    catalogue_calibrated_series = DataCatalogue.from_list(calibrated_series)
-    return catalogue_calibrated_series
+    return DataCatalogue.from_list(calibrated_series)

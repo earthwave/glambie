@@ -1,13 +1,15 @@
-import os
+import copy
+from pathlib import Path
 from unittest.mock import patch
 
+import numpy as np
+import pandas as pd
+import pytest
+
+from glambie.const.data_groups import GLAMBIE_DATA_GROUPS
 from glambie.data.data_catalogue import DataCatalogue
 from glambie.data.data_catalogue_helpers import calibrate_timeseries_with_trends_catalogue
 from glambie.data.timeseries import TimeseriesData
-import pytest
-import copy
-import numpy as np
-import pandas as pd
 
 
 @pytest.fixture
@@ -60,15 +62,15 @@ def example_catalogue_small():
     )
 
 
-def test_data_catalogue_can_be_instantiated(example_catalogue):
+def test_data_catalogue_can_be_instantiated(example_catalogue: DataCatalogue):
     assert example_catalogue is not None
 
 
-def test_data_catalogue_datasets_length(example_catalogue):
+def test_data_catalogue_datasets_length(example_catalogue: DataCatalogue):
     assert len(example_catalogue) == 3
 
 
-def test_data_catalogue_datasets_correctly_ingested(example_catalogue):
+def test_data_catalogue_datasets_correctly_ingested(example_catalogue: DataCatalogue):
     assert example_catalogue.datasets[0].user_group == "sharks"
     assert example_catalogue.datasets[2].user_group == "lions"
     assert example_catalogue.datasets[2].region.name == "svalbard"
@@ -98,91 +100,61 @@ def test_data_catalogue_from_dict_with_uncertainty_level():
     assert catalogue.datasets[0].uncertainty_level == 68
 
 
-def test_get_filtered_catalogue_by_region(example_catalogue):
+def test_get_filtered_catalogue_by_region(example_catalogue: DataCatalogue):
     assert len(example_catalogue.get_filtered_catalogue(region_name="svalbard")) == 2
 
 
-def test_get_filtered_catalogue_by_data_group(example_catalogue):
+def test_get_filtered_catalogue_by_data_group(example_catalogue: DataCatalogue):
     assert len(example_catalogue.get_filtered_catalogue(data_group="altimetry")) == 2
     assert len(example_catalogue.get_filtered_catalogue(data_group="gravimetry")) == 1
-    assert (
-        example_catalogue.get_filtered_catalogue(data_group="gravimetry")
-        .datasets[0]
-        .data_group.name
-        == "gravimetry"
-    )
+    assert example_catalogue.get_filtered_catalogue(data_group="gravimetry").datasets[0].data_group.name == "gravimetry"
 
 
-def test_get_filtered_catalogue_by_region_and_data_group(example_catalogue):
-    assert (
-        len(
-            example_catalogue.get_filtered_catalogue(
-                region_name="svalbard", data_group="altimetry"
-            )
-        )
-        == 1
-    )
-    assert (
-        len(
-            example_catalogue.get_filtered_catalogue(
-                region_name="svalbard", data_group="altimetry"
-            )
-        )
-        == 1
-    )
-    assert (
-        example_catalogue.get_filtered_catalogue(data_group="gravimetry")
-        .datasets[0]
-        .data_group.name
-        == "gravimetry"
-    )
+def test_get_filtered_catalogue_by_region_and_data_group(example_catalogue: DataCatalogue):
+    assert len(example_catalogue.get_filtered_catalogue(region_name="svalbard", data_group="altimetry")) == 1
+    assert len(example_catalogue.get_filtered_catalogue(region_name="svalbard", data_group="altimetry")) == 1
+    assert example_catalogue.get_filtered_catalogue(data_group="gravimetry").datasets[0].data_group.name == "gravimetry"
 
 
-def test_get_filtered_catalogue_by_user_group(example_catalogue):
+def test_get_filtered_catalogue_by_user_group(example_catalogue: DataCatalogue):
     assert len(example_catalogue.get_filtered_catalogue(user_group="sharks")) == 2
     assert len(example_catalogue.get_filtered_catalogue(user_group="lions")) == 1
 
 
-def test_as_dataframe(example_catalogue):
+def test_as_dataframe(example_catalogue: DataCatalogue):
     df = example_catalogue.as_dataframe()
     assert df.shape[0] == 3  # should be 3 columns long
 
 
 def test_data_catalogue_from_file():
-    catalogue = DataCatalogue.from_json_file(
-        os.path.join("tests", "test_data", "datastore", "meta.json")
-    )
+    catalogue = DataCatalogue.from_json_file(Path("tests/test_data/datastore/meta.json"))
     assert len(catalogue.datasets) == 4
+
+
+def _submission_metadata(uncertainties: tuple[str, str] | None = None) -> list[dict[str, str]]:
+    metadata = [
+        {
+            "region": "ISL",
+            "observational_source": source,
+            "lead_author_name": "Gunnar Gunnarsson",
+            "user_group": f"authors-{source}",
+            "rgi_version_select": "6.0",
+            "lead_author_date_of_birth": "May 18th 1889",
+        }
+        for source in ("altimetry", "gravimetry")
+    ]
+    if uncertainties is not None:
+        for record, uncertainty in zip(metadata, uncertainties, strict=True):
+            record["uncertainties_select"] = uncertainty
+    return metadata
 
 
 def test_data_catalogue_from_submission_system_glambie_1_format():
     with (
-        patch(
-            "glambie.data.data_catalogue.fetch_all_submission_metadata_from_bucket"
-        ) as mock_fetch_metadata,
-        patch(
-            "glambie.data.timeseries.fetch_timeseries_dataframe_from_bucket"
-        ) as mock_fetch_dataframe,
+        patch("glambie.data.data_catalogue.fetch_all_submission_metadata_from_bucket") as mock_fetch_metadata,
+        patch("glambie.data.timeseries.fetch_timeseries_dataframe_from_bucket") as mock_fetch_dataframe,
     ):
-        # return two fake metadata dicts
-        mock_fetch_metadata.return_value = [
-            {
-                "region": "ISL",
-                "observational_source": "altimetry",
-                "lead_author_name": "Gunnar Gunnarsson",
-                "user_group": "authors-altimetry",
-                "rgi_version_select": "6.0",
-                "lead_author_date_of_birth": "May 18th 1889",
-            },
-            {
-                "region": "ISL",
-                "observational_source": "gravimetry",
-                "lead_author_name": "Gunnar Gunnarsson",
-                "user_group": "authors-gravimetry",
-                "rgi_version_select": "6.0",
-                "lead_author_date_of_birth": "May 18th 1889",
-            },
-        ]
+        mock_fetch_metadata.return_value = _submission_metadata()
         # and return some fake data
         mock_fetch_dataframe.return_value = pd.DataFrame(
             {
@@ -199,44 +171,17 @@ def test_data_catalogue_from_submission_system_glambie_1_format():
         catalogue = DataCatalogue.from_glambie_submission_system("glambie1-submissions")
     assert len(catalogue.datasets) == 2
     assert catalogue.datasets_are_same_unit()
-    assert (
-        catalogue.datasets[1].additional_metadata["lead_author_date_of_birth"]
-        == "May 18th 1889"
-    )
+    assert catalogue.datasets[1].additional_metadata["lead_author_date_of_birth"] == "May 18th 1889"
     assert catalogue.datasets[0].uncertainty_level == 95
     assert catalogue.datasets[1].uncertainty_level == 95
 
 
 def test_data_catalogue_from_submission_system_glambie_2_format():
     with (
-        patch(
-            "glambie.data.data_catalogue.fetch_all_submission_metadata_from_bucket"
-        ) as mock_fetch_metadata,
-        patch(
-            "glambie.data.timeseries.fetch_timeseries_dataframe_from_bucket"
-        ) as mock_fetch_dataframe,
+        patch("glambie.data.data_catalogue.fetch_all_submission_metadata_from_bucket") as mock_fetch_metadata,
+        patch("glambie.data.timeseries.fetch_timeseries_dataframe_from_bucket") as mock_fetch_dataframe,
     ):
-        # return two fake metadata dicts
-        mock_fetch_metadata.return_value = [
-            {
-                "region": "ISL",
-                "observational_source": "altimetry",
-                "lead_author_name": "Gunnar Gunnarsson",
-                "user_group": "authors-altimetry",
-                "rgi_version_select": "6.0",
-                "lead_author_date_of_birth": "May 18th 1889",
-                "uncertainties_select": "68%",
-            },
-            {
-                "region": "ISL",
-                "observational_source": "gravimetry",
-                "lead_author_name": "Gunnar Gunnarsson",
-                "user_group": "authors-gravimetry",
-                "rgi_version_select": "6.0",
-                "lead_author_date_of_birth": "May 18th 1889",
-                "uncertainties_select": "95%",
-            },
-        ]
+        mock_fetch_metadata.return_value = _submission_metadata(("68%", "95%"))
         # and return some fake data
         mock_fetch_dataframe.return_value = pd.DataFrame(
             {
@@ -254,19 +199,16 @@ def test_data_catalogue_from_submission_system_glambie_2_format():
         catalogue = DataCatalogue.from_glambie_submission_system("glambie2-submissions")
     assert len(catalogue.datasets) == 2
     assert catalogue.datasets_are_same_unit()
-    assert (
-        catalogue.datasets[1].additional_metadata["lead_author_date_of_birth"]
-        == "May 18th 1889"
-    )
+    assert catalogue.datasets[1].additional_metadata["lead_author_date_of_birth"] == "May 18th 1889"
     assert catalogue.datasets[0].uncertainty_level == 68
     assert catalogue.datasets[1].uncertainty_level == 95
 
 
-def test_data_catalogue_regions(example_catalogue):
+def test_data_catalogue_regions(example_catalogue: DataCatalogue):
     assert len(example_catalogue.regions) == 2  # should contain 2 unique regions
 
 
-def test_load_all_data(example_catalogue_small):
+def test_load_all_data(example_catalogue_small: DataCatalogue):
     # data not loaded yet
     assert not example_catalogue_small.datasets[0].is_data_loaded
     # load data of entire catalogue
@@ -275,7 +217,7 @@ def test_load_all_data(example_catalogue_small):
     assert example_catalogue_small.datasets[0].is_data_loaded
 
 
-def test_datasets_are_same_unit(example_catalogue):
+def test_datasets_are_same_unit(example_catalogue: DataCatalogue):
     # all test datasets are in m
     assert example_catalogue.datasets_are_same_unit()
 
@@ -295,19 +237,19 @@ def test_datasets_are_same_unit(example_catalogue):
     ],
 )
 def test_datasets_are_same_uncertainty_level(
-    example_catalogue, updated_levels, uncertainty_level, expected
+    example_catalogue: DataCatalogue,
+    updated_levels: list[int] | None,
+    uncertainty_level: int | str,
+    expected: bool,
 ):
     if updated_levels is not None:
-        for dataset, level in zip(example_catalogue.datasets, updated_levels):
+        for dataset, level in zip(example_catalogue.datasets, updated_levels, strict=True):
             dataset.uncertainty_level = level
 
-    assert (
-        example_catalogue.datasets_are_same_uncertainty_level(uncertainty_level)
-        == expected
-    )
+    assert example_catalogue.datasets_are_same_uncertainty_level(uncertainty_level) == expected
 
 
-def test_data_catalogue_copy(example_catalogue_small):
+def test_data_catalogue_copy(example_catalogue_small: DataCatalogue):
     example_catalogue_small.load_all_data()
     example_catalogue_copy = example_catalogue_small.copy()
     example_catalogue_copy.datasets[0].data.changes = [-4]
@@ -315,22 +257,18 @@ def test_data_catalogue_copy(example_catalogue_small):
     assert example_catalogue_small.datasets[0].data.changes[0] != -4
 
 
-def test_average_timeseries_in_catalogue_both_same(example_catalogue_small):
+def test_average_timeseries_in_catalogue_both_same(example_catalogue_small: DataCatalogue):
     example_catalogue_small.load_all_data()
-    example_catalogue_small.datasets.append(
-        copy.deepcopy(example_catalogue_small.datasets[0])
-    )
+    example_catalogue_small.datasets.append(copy.deepcopy(example_catalogue_small.datasets[0]))
 
     # since both timeseries are the same average should give back same as inputtimeseries
     result_timeseries, _ = example_catalogue_small.average_timeseries_in_catalogue(
         remove_trend=False, add_trend_after_averaging=False
     )
-    assert np.array_equal(
-        result_timeseries.data.changes, example_catalogue_small.datasets[0].data.changes
-    )
+    assert np.array_equal(result_timeseries.data.changes, example_catalogue_small.datasets[0].data.changes)
 
 
-def test_average_preserves_dynamic_area_change_type(example_catalogue_small):
+def test_average_preserves_dynamic_area_change_type(example_catalogue_small: DataCatalogue):
     example_catalogue_small.load_all_data()
     original = example_catalogue_small.datasets[0]
     adjusted = original.apply_or_remove_area_change(7, area_change_operation="apply", area_change_type="dynamic")
@@ -339,13 +277,11 @@ def test_average_preserves_dynamic_area_change_type(example_catalogue_small):
     combined, _ = example_catalogue_small.average_timeseries_in_catalogue(remove_trend=False)
     with pytest.raises(ValueError, match="type"):
         combined.apply_or_remove_area_change(7, area_change_operation="remove", area_change_type="static")
-    restored = combined.apply_or_remove_area_change(
-        7, area_change_operation="remove", area_change_type="dynamic"
-    )
+    restored = combined.apply_or_remove_area_change(7, area_change_operation="remove", area_change_type="dynamic")
     np.testing.assert_allclose(restored.data.changes, original.data.changes)
 
 
-def test_average_rejects_mixed_dynamic_area_change_types(example_catalogue_small):
+def test_average_rejects_mixed_dynamic_area_change_types(example_catalogue_small: DataCatalogue):
     example_catalogue_small.load_all_data()
     original = example_catalogue_small.datasets[0]
     example_catalogue_small.datasets[0] = original.apply_or_remove_area_change(
@@ -359,11 +295,9 @@ def test_average_rejects_mixed_dynamic_area_change_types(example_catalogue_small
         example_catalogue_small.average_timeseries_in_catalogue(remove_trend=False)
 
 
-def test_average_timeseries_in_catalogue_example_with_doubled(example_catalogue_small):
+def test_average_timeseries_in_catalogue_example_with_doubled(example_catalogue_small: DataCatalogue):
     example_catalogue_small.load_all_data()
-    example_catalogue_small.datasets.append(
-        copy.deepcopy(example_catalogue_small.datasets[0])
-    )
+    example_catalogue_small.datasets.append(copy.deepcopy(example_catalogue_small.datasets[0]))
 
     # double the values for the test
     example_catalogue_small.datasets[0].data.changes = list(
@@ -380,12 +314,10 @@ def test_average_timeseries_in_catalogue_example_with_doubled(example_catalogue_
 
 
 def test_average_timeseries_in_catalogue_example_with_trends_removed(
-    example_catalogue_small,
+    example_catalogue_small: DataCatalogue,
 ):
     example_catalogue_small.load_all_data()
-    example_catalogue_small.datasets.append(
-        copy.deepcopy(example_catalogue_small.datasets[0])
-    )
+    example_catalogue_small.datasets.append(copy.deepcopy(example_catalogue_small.datasets[0]))
 
     # double the values for the test
     example_catalogue_small.datasets[0].data.changes = list(
@@ -395,20 +327,14 @@ def test_average_timeseries_in_catalogue_example_with_trends_removed(
         remove_trend=False, add_trend_after_averaging=False
     )
     # remove trends
-    result_timeseries_trend_removed, _ = (
-        example_catalogue_small.average_timeseries_in_catalogue(
-            remove_trend=True, add_trend_after_averaging=False
-        )
+    result_timeseries_trend_removed, _ = example_catalogue_small.average_timeseries_in_catalogue(
+        remove_trend=True, add_trend_after_averaging=False
     )
-    result_timeseries_trend_removed_added_after_averaging, _ = (
-        example_catalogue_small.average_timeseries_in_catalogue(
-            remove_trend=True, add_trend_after_averaging=True
-        )
+    result_timeseries_trend_removed_added_after_averaging, _ = example_catalogue_small.average_timeseries_in_catalogue(
+        remove_trend=True, add_trend_after_averaging=True
     )
     # now we expect different results
-    assert not np.array_equal(
-        result_timeseries.data.changes, result_timeseries_trend_removed.data.changes
-    )
+    assert not np.array_equal(result_timeseries.data.changes, result_timeseries_trend_removed.data.changes)
     assert not np.array_equal(
         list(result_timeseries_trend_removed_added_after_averaging.data.changes),
         result_timeseries_trend_removed.data.changes,
@@ -420,30 +346,24 @@ def test_average_timeseries_in_catalogue_example_with_trends_removed(
 
 
 def test_average_timeseries_in_catalogue_requires_sigma2_uncertainty(
-    example_catalogue_small,
+    example_catalogue_small: DataCatalogue,
 ):
     example_catalogue_small.load_all_data()
-    example_catalogue_small.datasets.append(
-        copy.deepcopy(example_catalogue_small.datasets[0])
-    )
+    example_catalogue_small.datasets.append(copy.deepcopy(example_catalogue_small.datasets[0]))
     example_catalogue_small.datasets[0].uncertainty_level = 68
 
     with pytest.raises(
         ValueError,
         match=r"sigma-2 \(95%\) uncertainty level",
     ):
-        example_catalogue_small.average_timeseries_in_catalogue(
-            remove_trend=False, add_trend_after_averaging=False
-        )
+        example_catalogue_small.average_timeseries_in_catalogue(remove_trend=False, add_trend_after_averaging=False)
 
 
 def test_calibrate_timeseries_with_trends_catalogue_requires_sigma2_uncertainty(
-    example_catalogue_small,
+    example_catalogue_small: DataCatalogue,
 ):
     example_catalogue_small.load_all_data()
-    example_catalogue_small.datasets.append(
-        copy.deepcopy(example_catalogue_small.datasets[0])
-    )
+    example_catalogue_small.datasets.append(copy.deepcopy(example_catalogue_small.datasets[0]))
     example_catalogue_small.datasets[0].uncertainty_level = 68
 
     calibration_timeseries = copy.deepcopy(example_catalogue_small.datasets[1])
@@ -457,7 +377,7 @@ def test_calibrate_timeseries_with_trends_catalogue_requires_sigma2_uncertainty(
         )
 
 
-def test_get_time_span_of_datasets(example_catalogue_small):
+def test_get_time_span_of_datasets(example_catalogue_small: DataCatalogue):
     example_catalogue_small.load_all_data()
     time_span = example_catalogue_small.get_time_span_of_datasets()
     # make sure all datasets are within the span
@@ -466,18 +386,16 @@ def test_get_time_span_of_datasets(example_catalogue_small):
         assert ds.data.max_end_date <= time_span[1]
 
 
-def test_get_common_period_of_datasets_one_dataset(example_catalogue_small):
+def test_get_common_period_of_datasets_one_dataset(example_catalogue_small: DataCatalogue):
     example_catalogue_small.load_all_data()
-    common_start_dates, common_end_dates = (
-        example_catalogue_small.get_common_period_of_datasets()
-    )
+    common_start_dates, common_end_dates = example_catalogue_small.get_common_period_of_datasets()
     # we only have one dataset within the catalogue so this should equal start and end dates of the dataset
     dataset_data = example_catalogue_small.datasets[0].data
     assert np.array_equal(dataset_data.start_dates, common_start_dates)
     assert np.array_equal(dataset_data.end_dates, common_end_dates)
 
 
-def test_get_common_period_of_datasets_with_gaps(example_catalogue_small):
+def test_get_common_period_of_datasets_with_gaps(example_catalogue_small: DataCatalogue):
     example_catalogue_small.load_all_data()
     # let's add a dataset with a time gap
     ds_with_gaps = example_catalogue_small.datasets[0].copy()
@@ -493,9 +411,7 @@ def test_get_common_period_of_datasets_with_gaps(example_catalogue_small):
         remarks=None,
     )
 
-    catalogue = DataCatalogue.from_list(
-        [example_catalogue_small.datasets[0], ds_with_gaps]
-    )
+    catalogue = DataCatalogue.from_list([example_catalogue_small.datasets[0], ds_with_gaps])
 
     # now check if we get back expected values when one dataset has a gap
     common_start_dates, common_end_dates = catalogue.get_common_period_of_datasets()
@@ -508,10 +424,7 @@ def test_get_common_period_of_datasets_with_gaps(example_catalogue_small):
 
 
 def test_convert_all_datasets_to_rgi_area_version():
-    """
-    Test that convert_all_datasets_to_rgi_area_version converts all datasets
-    to the target RGI version, even when input datasets have different versions.
-    """
+    """Test conversion of all datasets to the target RGI version."""
     from glambie.const.regions import REGIONS_BY_ID
     from glambie.data.timeseries import Timeseries
 
@@ -520,18 +433,18 @@ def test_convert_all_datasets_to_rgi_area_version():
         start_dates=np.array([2010, 2011]),
         end_dates=np.array([2011, 2012]),
         changes=np.array([1.0, 2.0]),
-        errors=np.array([0.1, 0.2])
+        errors=np.array([0.1, 0.2]),
     )
 
     # Create datasets with different RGI versions
     ts_rgi5 = Timeseries(
-        region=region, data=data, rgi_version=5, user='test1', data_group='altimetry'
+        region=region, data=data, rgi_version=5, user="test1", data_group=GLAMBIE_DATA_GROUPS["altimetry"]
     )
     ts_rgi6 = Timeseries(
-        region=region, data=data, rgi_version=6, user='test2', data_group='altimetry'
+        region=region, data=data, rgi_version=6, user="test2", data_group=GLAMBIE_DATA_GROUPS["altimetry"]
     )
     ts_rgi7 = Timeseries(
-        region=region, data=data, rgi_version=7, user='test3', data_group='altimetry'
+        region=region, data=data, rgi_version=7, user="test3", data_group=GLAMBIE_DATA_GROUPS["altimetry"]
     )
 
     catalogue = DataCatalogue.from_list([ts_rgi5, ts_rgi6, ts_rgi7])
@@ -548,6 +461,4 @@ def test_convert_all_datasets_to_rgi_area_version():
     assert all(v == 6 for v in converted_versions), (
         f"Expected all datasets to have rgi_version=6, got {converted_versions}"
     )
-    assert len(converted_catalogue.datasets) == 3, (
-        "Expected 3 datasets in converted catalogue"
-    )
+    assert len(converted_catalogue.datasets) == 3, "Expected 3 datasets in converted catalogue"

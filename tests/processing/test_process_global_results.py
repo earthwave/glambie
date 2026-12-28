@@ -1,23 +1,23 @@
-from glambie.config.config_classes import GlambieRunConfig
-from glambie.processing.process_global_results import (
-    _combine_regional_results_into_global,
-)
-from glambie.processing.process_global_results import run_global_results
-import pytest
-import numpy as np
-import os
+from pathlib import Path
 from unittest.mock import patch
 
+import numpy as np
+import pytest
+
+from glambie.config.config_classes import GlambieRunConfig
 from glambie.const.data_groups import GLAMBIE_DATA_GROUPS
 from glambie.const.regions import REGIONS
-from glambie.data.timeseries import Timeseries
-from glambie.data.timeseries import TimeseriesData
 from glambie.data.data_catalogue import DataCatalogue
+from glambie.data.timeseries import Timeseries, TimeseriesData
 from glambie.processing.output_helpers import OutputPathHandler
+from glambie.processing.process_global_results import (
+    _combine_regional_results_into_global,
+    run_global_results,
+)
 
 
 @pytest.fixture
-def example_catalogue():
+def example_catalogue(svalbard_combination_data: TimeseriesData):
     data1 = TimeseriesData(
         start_dates=[2010, 2011],
         end_dates=[2011, 2012],
@@ -37,21 +37,11 @@ def example_catalogue():
         uncertainty_level=95,
         area_change_applied=True,
     )
-    data2 = TimeseriesData(
-        start_dates=[2010, 2011],
-        end_dates=[2011, 2012],
-        changes=np.array([3.0, 4.0]),
-        errors=np.array([0.9, 1.1]),
-        glacier_area_reference=np.array([None, None]),
-        glacier_area_observed=np.array([None, None]),
-        hydrological_correction_value=None,
-        remarks=None,
-    )
     ts2 = Timeseries(
         rgi_version=7,
         unit="mwe",
         data_group=GLAMBIE_DATA_GROUPS["combination"],
-        data=data2,
+        data=svalbard_combination_data,
         region=REGIONS["svalbard"],
         uncertainty_level=95,
         area_change_applied=True,
@@ -59,7 +49,7 @@ def example_catalogue():
     return DataCatalogue.from_list([ts1, ts2])
 
 
-def test_combine_regional_results_into_global_in_mwe(example_catalogue):
+def test_combine_regional_results_into_global_in_mwe(example_catalogue: DataCatalogue):
     combined_result = _combine_regional_results_into_global(
         regional_results_catalogue=example_catalogue, rgi_area_version=7, area_change_type="static"
     )
@@ -67,24 +57,19 @@ def test_combine_regional_results_into_global_in_mwe(example_catalogue):
     dataset2 = example_catalogue.datasets[1]
     adjusted_areas_1 = [
         dataset1.region.get_static_adjusted_area(start_dates, end_dates, rgi_area_version=7)
-        for start_dates, end_dates in zip(
-            dataset1.data.start_dates, dataset1.data.end_dates
-        )
+        for start_dates, end_dates in zip(dataset1.data.start_dates, dataset1.data.end_dates, strict=True)
     ]
     adjusted_areas_2 = [
         dataset2.region.get_static_adjusted_area(start_dates, end_dates, rgi_area_version=7)
-        for start_dates, end_dates in zip(
-            dataset2.data.start_dates, dataset2.data.end_dates
-        )
+        for start_dates, end_dates in zip(dataset2.data.start_dates, dataset2.data.end_dates, strict=True)
     ]
-    expected_result = (
-        dataset1.data.changes * adjusted_areas_1
-        + dataset2.data.changes * adjusted_areas_2
-    ) / (np.array(adjusted_areas_1) + np.array(adjusted_areas_2))
+    expected_result = (dataset1.data.changes * adjusted_areas_1 + dataset2.data.changes * adjusted_areas_2) / (
+        np.array(adjusted_areas_1) + np.array(adjusted_areas_2)
+    )
     assert np.array_equal(expected_result, combined_result.data.changes)
 
 
-def test_combine_regional_results_into_global_in_mwe_errors(example_catalogue):
+def test_combine_regional_results_into_global_in_mwe_errors(example_catalogue: DataCatalogue):
     combined_result = _combine_regional_results_into_global(
         regional_results_catalogue=example_catalogue, rgi_area_version=7, area_change_type="static"
     )
@@ -92,41 +77,29 @@ def test_combine_regional_results_into_global_in_mwe_errors(example_catalogue):
     dataset2 = example_catalogue.datasets[1]
     adjusted_areas_1 = np.array(
         [
-            dataset1.region.get_static_adjusted_area(
-                start_dates, end_dates, rgi_area_version=7
-            )
-            for start_dates, end_dates in zip(
-                dataset1.data.start_dates, dataset1.data.end_dates
-            )
+            dataset1.region.get_static_adjusted_area(start_dates, end_dates, rgi_area_version=7)
+            for start_dates, end_dates in zip(dataset1.data.start_dates, dataset1.data.end_dates, strict=True)
         ]
     )
     adjusted_areas_2 = np.array(
         [
-            dataset2.region.get_static_adjusted_area(
-                start_dates, end_dates, rgi_area_version=7
-            )
-            for start_dates, end_dates in zip(
-                dataset2.data.start_dates, dataset2.data.end_dates
-            )
+            dataset2.region.get_static_adjusted_area(start_dates, end_dates, rgi_area_version=7)
+            for start_dates, end_dates in zip(dataset2.data.start_dates, dataset2.data.end_dates, strict=True)
         ]
     )
     # rules of weighted mean error propagation
     expected_errors = np.sqrt(
-        (dataset1.data.errors**2 * adjusted_areas_1**2)
-        + (dataset2.data.errors**2 * adjusted_areas_2**2)
+        (dataset1.data.errors**2 * adjusted_areas_1**2) + (dataset2.data.errors**2 * adjusted_areas_2**2)
     ) / (adjusted_areas_1 + adjusted_areas_2)
     assert np.array_equal(expected_errors, combined_result.data.errors)
 
 
-def test_combine_regional_results_into_global_uses_dynamic_areas(example_catalogue):
-    combined = _combine_regional_results_into_global(
-        example_catalogue, 7, area_change_type="dynamic"
-    )
+def test_combine_regional_results_into_global_uses_dynamic_areas(example_catalogue: DataCatalogue):
+    combined = _combine_regional_results_into_global(example_catalogue, 7, area_change_type="dynamic")
     areas = np.array(
         [
             ds.region.get_dynamic_adjusted_area(
-                np.asarray(ds.data.start_dates), np.asarray(ds.data.end_dates),
-                rgi_area_version=7
+                np.asarray(ds.data.start_dates), np.asarray(ds.data.end_dates), rgi_area_version=7
             )
             for ds in example_catalogue.datasets
         ]
@@ -143,7 +116,7 @@ def test_combine_regional_results_into_global_uses_dynamic_areas(example_catalog
     )
 
 
-def test_combine_regional_results_into_global_in_gt(example_catalogue):
+def test_combine_regional_results_into_global_in_gt(example_catalogue: DataCatalogue):
     example_catalogue.datasets[0].unit = "Gt"
     example_catalogue.datasets[1].unit = "Gt"
     combined_result = _combine_regional_results_into_global(
@@ -158,10 +131,19 @@ def test_combine_regional_results_into_global_in_gt(example_catalogue):
     assert np.array_equal(expected_errors, combined_result.data.errors)
 
 
+def test_combine_regional_results_rejects_mismatched_rgi_versions(example_catalogue: DataCatalogue):
+    example_catalogue.datasets[1].rgi_version = 6
+    with pytest.raises(ValueError, match="same RGI area version"):
+        _combine_regional_results_into_global(example_catalogue, 7, area_change_type="static")
+    example_catalogue.datasets[0].rgi_version = 6
+    with pytest.raises(ValueError, match="expected 7"):
+        _combine_regional_results_into_global(example_catalogue, 7, area_change_type="static")
+
+
 @pytest.mark.parametrize("area_change_type", ["static", "dynamic"])
-def test_run_global_results_saves_csv2(tmp_path, example_catalogue, area_change_type):
+def test_run_global_results_saves_csv2(tmp_path: Path, example_catalogue: DataCatalogue, area_change_type: str):
     output_path_handler = OutputPathHandler(tmp_path)  # set output to a tmp_path
-    yaml_abspath = os.path.join("tests", "test_data", "configs", "test_config.yaml")
+    yaml_abspath = Path("tests/test_data/configs/test_config.yaml")
     glambie_run_config = GlambieRunConfig.from_yaml(yaml_abspath)
     glambie_run_config.area_change_type = area_change_type
     for index, dataset in enumerate(example_catalogue.datasets):
@@ -175,9 +157,7 @@ def test_run_global_results_saves_csv2(tmp_path, example_catalogue, area_change_
         "glambie.processing.process_global_results._homogenize_regional_results_to_calendar_year"
     ) as patch_homogenize_regional_results_to_calendar_year:
         # simply return the input dataset instead of calibrating to calendar year
-        patch_homogenize_regional_results_to_calendar_year.return_value = (
-            example_catalogue
-        )
+        patch_homogenize_regional_results_to_calendar_year.return_value = example_catalogue
 
         combined = run_global_results(
             glambie_run_config=glambie_run_config,
@@ -185,9 +165,7 @@ def test_run_global_results_saves_csv2(tmp_path, example_catalogue, area_change_
             original_data_catalogue=example_catalogue,
             output_path_handler=output_path_handler,
         )
-        expected = _combine_regional_results_into_global(
-            example_catalogue, 7, area_change_type=area_change_type
-        )
+        expected = _combine_regional_results_into_global(example_catalogue, 7, area_change_type=area_change_type)
         np.testing.assert_allclose(
             np.asarray(combined.data.changes, dtype=float),
             np.asarray(expected.data.changes, dtype=float),
@@ -205,4 +183,4 @@ def test_run_global_results_saves_csv2(tmp_path, example_catalogue, area_change_
                 )
             )
         for expected_path in expected_paths:
-            assert os.path.exists(expected_path)
+            assert Path(expected_path).exists()

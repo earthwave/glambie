@@ -4,16 +4,7 @@
 Public repository for the [Glacier Mass Balance Intercomparison Exercise (GlaMBIE)](https://glambie.org/).
 
 ## Installation
-To start with, please ensure that you have some form of [Anaconda](https://www.anaconda.com/products/distribution)
-installed (for Python 3.11). Earthwave prefers to use 
-[Miniconda](https://repo.anaconda.com/miniconda/Miniconda3-py39_4.12.0-Linux-x86_64.sh) on Linux.
-
-Next, create a new conda environment:
-
-```
-conda create --name glambie python=3.11
-conda activate glambie
-```
+GLAMBIE requires Python 3.11 or newer.
 
 ### Installation For Use (requires Google Cloud authentication)
 If you are willing to authenticate with the Google Cloud Platform, you can install this package without
@@ -52,7 +43,7 @@ pip install glambie --extra-index-url https://europe-west1-python.pkg.dev/glambi
 ```
 
 ### Installation For Development (or when Google Cloud authentication is not possible)
-To develop this package and/or install it without using the Google Cloud, you'll need to clone this repository locally.
+To develop this package and/or install it without using the Google Cloud, clone this repository locally.
 To do this, you'll need to authenticate with GitHub either using a [public / private key pair](https://docs.github.com/en/authentication/connecting-to-github-with-ssh):
 ```
 git clone git@github.com:earthwave/glambie.git
@@ -63,24 +54,109 @@ Or using a [personal access token](https://docs.github.com/en/authentication/kee
 git clone https://github.com/earthwave/glambie.git
 ```
 
-After cloning the repository, change directories into the newly created glambie folder.
-
-Note that Earthwave uses VSCode (v1.69.1 at time of writing) as our integrated development environment. Earthwave's standard VSCode environment settings are included with this repository. If you wish to use VSCode, you'll need to install the Python and Pylance plugins, and [tell VSCode to use the interpreter within the environment you've just created](https://code.visualstudio.com/docs/python/environments#_select-and-activate-an-environment).
-
-For a development install, ensure that you install all of the automated testing and linting requirements:
+After cloning the repository, change directories into the newly created glambie folder. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and sync the development environment:
 ```
-pip install -r .github/test_requirements.txt
+uv sync --locked --dev
 ```
 
-Then install this package for development:
+This creates the project environment in `.venv`, which VS Code can use as its Python interpreter. Run the tests with:
 ```
-pip install -e .
+uv run --locked pytest
 ```
 
-You should now be able to run and pass the unit tests simply by running:
+### Code-quality checks
+
+The checks below also run in CI. Run them from the repository root.
+
+#### Git hooks
+Install [prek](https://prek.j178.dev/installation/) and the repository's pre-commit hooks:
 ```
-pytest
+uv tool install prek
+prek install
 ```
+
+The hooks run on applicable staged files when committing. Ruff's hooks format
+files and apply available lint fixes, so review and stage any changes before
+committing again. The other checks generally run against the whole project.
+To run all pre-commit hooks against all tracked files:
+```
+prek run --all-files
+```
+
+Pytest is skipped by default at commit time. To include it for a commit, set
+`RUN_TESTS_WITH_PREK=1`:
+```
+RUN_TESTS_WITH_PREK=1 git commit
+```
+
+You can also run the checks individually:
+
+#### Lint
+Ruff checks the Python code for lint errors:
+```
+uv run --locked ruff check glambie tests .github/scripts
+```
+
+#### Formatting
+Check whether the Python code matches Ruff's formatting rules. This check reports
+files that need formatting but does not modify them:
+```
+uv run --locked ruff format --check glambie tests .github/scripts
+```
+
+#### Docstrings
+Pydoclint checks that docstrings follow the project's NumPy-style conventions:
+```
+uv run --locked pydoclint --skip-checking-short-docstrings=False --style=numpy glambie/ tests/ .github/scripts/
+```
+
+#### Code duplication
+Arid checks for duplicated code:
+```
+uv run --locked arid .
+```
+
+#### Import contracts
+Import Linter checks the dependency rules between project modules:
+```
+uv run --locked lint-imports
+```
+
+#### Dependencies
+Deptry checks for dependency issues, such as missing or unused dependencies:
+```
+uv run --locked deptry .
+```
+
+#### Unused code
+Vulture looks for potentially unused code:
+```
+uv run --locked vulture glambie tests
+```
+
+#### Type checking
+Ty checks the code for type errors:
+```
+uv run --locked ty check
+```
+
+The type checker uses `ty-baseline.json` to record pre-existing diagnostics.
+If you make a type fix that removes a pre-existing diagnostic, or intentionally
+change the project's type-checking scope, update the baseline and review the
+result:
+
+```
+uv run --locked ty check --update-baseline
+git diff -- ty-baseline.json
+```
+
+Commit the baseline changes only after reviewing them. CI runs the baseline
+update in the checkout and fails if `ty-baseline.json` would change, ensuring
+new findings are not silently added to the baseline.
+
+The ty baseline hook compares `ty-baseline.json` with a temporary regenerated baseline without modifying the
+working file. If it is outdated, run `uv run --locked ty check --update-baseline`, then review and commit
+the changes. The regular ty hook separately reports new findings.
 
 Note that you will still need to complete the `gcloud auth` steps described in the previous section
 to use data from the GLaMBIE Submission System. 
@@ -96,19 +172,19 @@ If you wish to make a contribution but find that you are unable to push, please 
 
 After completing the Installation instructions above, you can use this package as follows:
 ```
-python -m glambie <config_file>
+uv run --locked python -m glambie <config_file>
 ```
 
 e.g. 
 
 For GlaMBIE-1:
 ```
-python -m glambie configuration/0_parent_config_glambie_1.yaml
+uv run --locked python -m glambie configuration/0_parent_config_glambie_1.yaml
 ```
 
 For GlaMBIE-2:
 ```
-python -m glambie configuration/0_parent_config_glambie_2.yaml
+uv run --locked python -m glambie configuration/0_parent_config_glambie_2.yaml
 ```
 
 ## Versioning and releases
@@ -126,6 +202,6 @@ This should happen every few years for a well-maintained package.
 * The Minor version should change when new user-facing functionality is added to the package.
 * The Build number should change whenever a bug is fixed or a small tweak is made to the package.
 
-Note that the file `full_version.txt` should *not* exist in the repository, as it is automatically generated during deployment.
+The deployment workflow generates `full_version.txt` and updates the project version with uv before building; the generated file is not committed.
 
 New releases are assigned a DOI via Zenodo.

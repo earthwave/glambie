@@ -1,3 +1,5 @@
+"""Regional glacier area metadata and lookup tables."""
+
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -7,7 +9,34 @@ import pandas as pd
 
 @dataclass
 class RGIRegion:
-    """Region areas and their RGI-version-specific reference years."""
+    """Describe a glacier region and its area-change parameters.
+
+    Attributes
+    ----------
+    rgi_id : int
+        RGI identifier for the region.
+    name : str
+        Machine-readable region name.
+    long_name : str
+        Full region name.
+    short_name : str
+        Abbreviated region name.
+    rgi5_area : float
+        Area from RGI version 5, in square kilometers.
+    rgi6_area : float
+        Area from RGI version 6, in square kilometers.
+    rgi7_area : float
+        Area from RGI version 7, in square kilometers.
+    area_uncertainty_percentage : float | None
+        Relative uncertainty in the regional area.
+    area_change : float | None
+        Annual glacier area change rate.
+    rgi5_area_reference_year, rgi6_area_reference_year, rgi7_area_reference_year : int | None
+        Reference year for each RGI area version.
+    glaciological_year_start : float
+        Fractional year when the glaciological year begins.
+    """
+
     rgi_id: int
     name: str
     long_name: str
@@ -15,10 +44,8 @@ class RGIRegion:
     rgi5_area: float
     rgi6_area: float
     rgi7_area: float
-    area_uncertainty_percentage: (
-        float  # area uncertainty would be area_uncertainty_percentage * area
-    )
-    area_change: float  # glacier area change rate for a region (per year)
+    area_uncertainty_percentage: float | None
+    area_change: float | None
     rgi5_area_reference_year: int | None
     rgi6_area_reference_year: int | None
     rgi7_area_reference_year: int | None
@@ -57,22 +84,12 @@ class RGIRegion:
             raise ValueError(f"Unsupported RGI area version: {rgi_area_version}")
         reference_year = getattr(self, f"rgi{rgi_area_version}_area_reference_year")
         if reference_year is None or self.area_change is None:
-            raise ValueError(
-                f"Area change or RGI{rgi_area_version} reference year is unavailable for {self.name}"
-            )
+            raise ValueError(f"Area change or RGI{rgi_area_version} reference year is unavailable for {self.name}")
         time_period_mean = (start_date + end_date) / 2
-        static_area = getattr(self, "rgi{}_area".format(str(rgi_area_version)))
-        adjusted_area = (
-            static_area
-            + (time_period_mean - reference_year)
-            * (self.area_change / 100)
-            * static_area
-        )
-        return adjusted_area
+        static_area = getattr(self, f"rgi{rgi_area_version!s}_area")
+        return static_area + (time_period_mean - reference_year) * (self.area_change / 100) * static_area
 
-    def _convert_to_closest_glaciological_year(
-        self, year: float | np.ndarray
-    ) -> float | np.ndarray:
+    def _convert_to_closest_glaciological_year(self, year: float | np.ndarray) -> float | np.ndarray:
         """Convert a calendar year to the closest glaciological year start.
 
         Parameters
@@ -152,7 +169,7 @@ class RGIRegion:
 
         years = areas.columns.to_numpy(dtype=float)
         # Convert integer years from CSV to closest glaciological year starts
-        years = self._convert_to_closest_glaciological_year(years)
+        years = np.asarray(self._convert_to_closest_glaciological_year(years))
 
         values = areas.loc[self.rgi_id].to_numpy(dtype=float)
         if (
@@ -185,10 +202,24 @@ class RGIRegion:
             raise ValueError(f"Dynamic {version_label} area is not positive for region {self.name}")
         return float(result) if result.ndim == 0 else result
 
-    def __str__(self):
+    def __str__(self) -> str:
+        """Return the region's identifiers as a string.
+
+        Returns
+        -------
+        str
+            Region ID, short name, and full name.
+        """
         return str(self.rgi_id) + "; " + self.name + "; " + self.long_name
 
-    def __hash__(self):  # Make hashable
+    def __hash__(self) -> int:
+        """Return a hash based on the region name.
+
+        Returns
+        -------
+        int
+            Hash value for the region name.
+        """
         return hash(self.name)
 
 

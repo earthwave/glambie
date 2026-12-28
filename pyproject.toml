@@ -1,0 +1,86 @@
+[project]
+name = "glambie"
+version = "0.0.0"
+description = "Public software developed for the Glacier Mass Balance Intercomparison Exercise (GlaMBIE)"
+readme = "README.md"
+authors = [{ name = "Earthwave Ltd", email = "info@earthwave.co.uk" }]
+requires-python = ">=3.11"
+license = "MIT"
+dependencies = [
+    "google-cloud-storage",
+    "numpy>1.15",
+    "pandas>1.2,<=2.3.3",
+    "matplotlib>3.0",
+    "scipy>1.6",
+    "pyyaml",
+    "python-dateutil>=2.8.2",
+]
+
+[project.urls]
+Homepage = "https://github.com/earthwave/glambie"
+
+[dependency-groups]
+dev = [
+    "arid>=2.2.4",
+    "deptry>=0.25.1",
+    "import-linter>=2.18",
+    "pydoclint>=0.12.0",
+    "pytest>=8.4.1",
+    "pytest-cov>=7.1.0",
+    "pytest-timeout>=2.4.0",
+    "ruff>=0.17.6",
+    "twine>=6.2.0",
+    "ty>=0.0.109",
+    "vulture>=2.16",
+]
+
+[build-system]
+requires = ["uv_build>=0.12.3,<0.13.0"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+addopts = "--strict-markers --cov=glambie --cov-fail-under=30"
+testpaths = ["tests"]
+filterwarnings = ["ignore:.*distutils*:DeprecationWarning"]
+
+[tool.uv]
+package = true
+keyring-provider = "subprocess"
+
+[[tool.uv.index]]
+name = "glambie"
+url = "https://europe-west1-python.pkg.dev/glambie/pr/simple/"
+publish-url = "https://europe-west1-python.pkg.dev/glambie/pr/"
+explicit = true
+authenticate = "always"
+
+[tool.uv.build-backend]
+module-name = "glambie"
+module-root = ""
+
+[tool.ty]
+baseline = "ty-baseline.json"
+
+[tool.arid]
+min-lines = 10
+ignore-comments = true
+ignore-docstrings = true
+ignore-imports = true
+ignore-signatures = true
+same-file = true
+hidden = false
+
+[tool.importlinter]
+root_packages = ["glambie"]
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Foundational modules do not depend on orchestration"
+type = "forbidden"
+source_modules = ["glambie.const", "glambie.util", "glambie.data"]
+forbidden_modules = ["glambie.plot", "glambie.processing", "glambie.entrypoint"]
+
+[tool.vulture]
+min_confidence = 80
+sort_by_size = true
+paths = ["glambie", "tests"]

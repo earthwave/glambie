@@ -1,19 +1,17 @@
-import os
+from pathlib import Path
 from unittest.mock import MagicMock
 
-from google.cloud.storage import Blob
-from google.cloud.storage import Client
 import numpy as np
 import pandas as pd
 import pytest
+from google.cloud.storage import Blob, Client
 
-from glambie.data.submission_cleaning_script import check_glambie_submission_for_errors
-from glambie.data.submission_cleaning_script import download_csv_files_from_bucket
+from glambie.data.submission_cleaning_script import check_glambie_submission_for_errors, download_csv_files_from_bucket
 
 
 @pytest.fixture
-def test_inputs_path():
-    return os.path.dirname(os.path.abspath(__file__)).replace("/data", "/test_data")
+def test_inputs_path() -> Path:
+    return Path(__file__).resolve().parent.parent / "test_data"
 
 
 @pytest.fixture
@@ -28,9 +26,13 @@ def example_file_check_dataframe():
 
 
 @pytest.fixture
-def mock_client() -> MagicMock(Client):
-    """
-    Create a mock google.cloud.storage.Client instance, to be used for testing download_csv_files_from_bucket
+def mock_client() -> MagicMock:
+    """Create a mock GCS client for download_csv_files_from_bucket tests.
+
+    Returns
+    -------
+    MagicMock
+        Mock client with two downloadable blobs.
     """
     # Set up mock blobs that we instruct the function to download
     blob_1 = MagicMock(spec=Blob)
@@ -48,7 +50,7 @@ def mock_client() -> MagicMock(Client):
     return mock_client
 
 
-def test_download_csv_files_from_bucket(tmp_path, mock_client):
+def test_download_csv_files_from_bucket(tmp_path: Path, mock_client: MagicMock):
     test_prefix = "acs"
     local_data_directory_path = str(tmp_path)  # temp folder for test of download
     downloaded_files = download_csv_files_from_bucket(
@@ -64,41 +66,37 @@ def test_download_csv_files_from_bucket(tmp_path, mock_client):
 
 
 def test_check_glambie_submission_for_errors_date_error(
-    test_inputs_path, example_file_check_dataframe
+    test_inputs_path: Path, example_file_check_dataframe: pd.DataFrame
 ):
-    test_csv_with_date_error = os.path.join(
-        test_inputs_path, "submissions", "test_glambie_submission_date_error.csv"
-    )
-    example_file_check_dataframe["local_filepath"] = test_csv_with_date_error
+    test_csv_with_date_error = test_inputs_path / "submissions" / "test_glambie_submission_date_error.csv"
+    example_file_check_dataframe["local_filepath"] = str(test_csv_with_date_error)
     example_file_check_dataframe = check_glambie_submission_for_errors(
-        test_csv_with_date_error, example_file_check_dataframe
+        str(test_csv_with_date_error), example_file_check_dataframe
     )
 
     assert not example_file_check_dataframe.loc[
-        example_file_check_dataframe.local_filepath.__eq__(test_csv_with_date_error),
+        example_file_check_dataframe.local_filepath.__eq__(str(test_csv_with_date_error)),
         "date_check_satisfied",
     ].values[0]
     assert example_file_check_dataframe.loc[
-        example_file_check_dataframe.local_filepath.__eq__(test_csv_with_date_error),
+        example_file_check_dataframe.local_filepath.__eq__(str(test_csv_with_date_error)),
         "nodata_check_satisfied",
     ].values[0]
 
 
 def test_check_glambie_submission_for_errors_nodata_error(
-    test_inputs_path, example_file_check_dataframe
+    test_inputs_path: Path, example_file_check_dataframe: pd.DataFrame
 ):
-    test_csv_with_nodata_error = os.path.join(
-        test_inputs_path, "submissions", "test_glambie_submission_nodata_error.csv"
-    )
-    example_file_check_dataframe["local_filepath"] = test_csv_with_nodata_error
+    test_csv_with_nodata_error = test_inputs_path / "submissions" / "test_glambie_submission_nodata_error.csv"
+    example_file_check_dataframe["local_filepath"] = str(test_csv_with_nodata_error)
     example_file_check_dataframe = check_glambie_submission_for_errors(
-        test_csv_with_nodata_error, example_file_check_dataframe
+        str(test_csv_with_nodata_error), example_file_check_dataframe
     )
     assert example_file_check_dataframe.loc[
-        example_file_check_dataframe.local_filepath.__eq__(test_csv_with_nodata_error),
+        example_file_check_dataframe.local_filepath.__eq__(str(test_csv_with_nodata_error)),
         "date_check_satisfied",
     ].values[0]
     assert not example_file_check_dataframe.loc[
-        example_file_check_dataframe.local_filepath.__eq__(test_csv_with_nodata_error),
+        example_file_check_dataframe.local_filepath.__eq__(str(test_csv_with_nodata_error)),
         "nodata_check_satisfied",
     ].values[0]

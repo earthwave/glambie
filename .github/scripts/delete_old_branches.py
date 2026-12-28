@@ -8,8 +8,18 @@ A bespoke CI container might improve this in future.
 """
 
 import argparse
-from datetime import datetime
+import shutil
 import subprocess
+from datetime import UTC, datetime
+
+
+def _run_git(git_executable: str, *arguments: str) -> str:
+    """Run a git command without invoking a shell."""
+    # The executable is resolved from PATH and all arguments are passed as separate argv items.
+    return subprocess.check_output(  # noqa: S603
+        [git_executable, *arguments],
+        text=True,
+    )
 
 
 def main(branch_age_limit_days: int, dry_run: bool) -> None:
@@ -22,62 +32,56 @@ def main(branch_age_limit_days: int, dry_run: bool) -> None:
         Will delete all branches where the HEAD commit is older than this number of days.
     dry_run : bool
         If true, will complete all the steps up to but not including the actual deletion of a branch, then stop.
+
+    Raises
+    ------
+    FileNotFoundError
+        If the git executable is not available.
     """
     log_prefix = "While tidying branches: "
+    git_executable = shutil.which("git")
+    if git_executable is None:
+        raise FileNotFoundError("Could not find the git executable.")
 
     # fetch a list of all branches
-    all_branch_refs = (
-        subprocess.check_output("git fetch --prune && git branch -r", shell=True)
-        .decode()
-        .split("\n")
-    )
+    _run_git(git_executable, "fetch", "--prune")
+    all_branch_refs = _run_git(git_executable, "branch", "-r").splitlines()
 
-    # and extract just the branch names
+    # Extract full branch names so branches with slashes are preserved.
     branch_names = [
-        branch_ref.split("/")[1]
+        branch_ref.strip().removeprefix("origin/")
         for branch_ref in all_branch_refs
-        if "origin" in branch_ref and "HEAD" not in branch_ref
+        if branch_ref.strip().startswith("origin/") and " -> " not in branch_ref
     ]
 
-    # don't consider protected branches (but do consider branches that simply contain the words "master" or "main")
-    for protected_branch_name in ("main", "master"):
-        if protected_branch_name in branch_names:
-            branch_names.remove(protected_branch_name)
+    # Do not consider the protected branches.
+    branch_names = [branch for branch in branch_names if branch not in {"main", "master"}]
 
     # for each branch, get the time since the last commit
     # There are 86,400 seconds per day.
     deleted_something = False
     for branch_name in branch_names:
         posix_date_of_youngest_commit = int(
-            subprocess.check_output(
-                f"git log -n 1 origin/{branch_name} --date=unix | grep Date", shell=True
-            )
-            .decode()
-            .split()[1]
+            _run_git(git_executable, "log", "-n", "1", "--format=%ct", f"origin/{branch_name}").strip()
         )
-        days_since_last_commit = int(
-            (datetime.utcnow().timestamp() - posix_date_of_youngest_commit) // 86400
-        )
+        days_since_last_commit = int((datetime.now(UTC).timestamp() - posix_date_of_youngest_commit) // 86400)
+        age_description = "older" if days_since_last_commit > branch_age_limit_days else "younger"
         print(
-            log_prefix
-            + f"The last commit on remote branch {branch_name} was made {days_since_last_commit} "
-            f"days ago, which is younger than the limit of {branch_age_limit_days} days."
+            log_prefix + f"The last commit on remote branch {branch_name} was made {days_since_last_commit} "
+            f"days ago, which is {age_description} than the limit of {branch_age_limit_days} days."
         )
 
         if days_since_last_commit > branch_age_limit_days:
             # The branch is too old and will be deleted
             log_message = (
-                log_prefix
-                + f"Deleted branch {branch_name} because the last commit was "
+                log_prefix + f"Deleted branch {branch_name} because the last commit was "
                 f"{days_since_last_commit} days old, which is older than the limit of "
                 f"{branch_age_limit_days} days."
             )
             if dry_run:
                 print("DRY RUN, NO ACTION TAKEN: " + log_message)
             else:
-                subprocess.check_output(
-                    f"git push origin --delete {branch_name}", shell=True
-                )
+                _run_git(git_executable, "push", "origin", "--delete", branch_name)
                 print(log_message)
                 deleted_something = True
 

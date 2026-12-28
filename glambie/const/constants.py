@@ -1,6 +1,4 @@
-"""
-A set of constants used within the glambie software
-"""
+"""Constants used within the GLAMBIE software."""
 
 from enum import Enum
 
@@ -12,13 +10,29 @@ SEASONAL_CORRECTION_ERROR_RATIO = 0.1
 
 
 class YearType(Enum):
+    """Available calendar conventions for annual data.
+
+    Attributes
+    ----------
+    GLACIOLOGICAL :
+        Hydrological year convention.
+    CALENDAR :
+        Calendar year convention.
+    """
+
     GLACIOLOGICAL = "glaciological"
     CALENDAR = "calendar"
 
 
 class ExtractTrendsMethod(Enum):
-    """
-    Describing methods used to extract trends from a higher resolution timeseries
+    """Describe methods used to extract trends from a higher-resolution timeseries.
+
+    Attributes
+    ----------
+    REGRESSION :
+        Fit a linear regression to the higher-resolution timeseries.
+    START_VS_END :
+        Calculate the difference between the start and end values.
     """
 
     # fitting a linear regression when extracting a trend from a higher resolution timeseries
@@ -29,8 +43,16 @@ class ExtractTrendsMethod(Enum):
 
 class SeasonalCorrectionMethod(Enum):
     """
-    Describing methods used to correct long-term trends or annual trends when they are not starting or ending in
-    the desired season, i.e. do not follow the desired annual grid
+    Describe methods used to correct long-term or annual trends outside the desired season.
+
+    This applies when a timeseries does not follow the desired annual grid.
+
+    Attributes
+    ----------
+    PROPORTIONAL :
+        Apply proportional scaling to the lower-resolution timeseries.
+    SEASONAL_HOMOGENIZATION :
+        Use a high-resolution dataset for seasonal correction.
     """
 
     # using proportional scaling when converting a low resolution (annual or longer) timeseries to the annual grid
@@ -41,8 +63,14 @@ class SeasonalCorrectionMethod(Enum):
 
 
 class GraceGap(Enum):
-    """
-    A class describing the time gap between the two gravimetry missions (GRACE and GRACE-FO).
+    """Describe the time gap between the GRACE and GRACE-FO gravimetry missions.
+
+    Attributes
+    ----------
+    START_DATE :
+        Start of the mission gap.
+    END_DATE :
+        End of the mission gap.
     """
 
     START_DATE = 2017.4

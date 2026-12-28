@@ -6,13 +6,13 @@ from glambie.const.data_groups import GLAMBIE_DATA_GROUPS
 from glambie.const.regions import REGIONS
 from glambie.data.data_catalogue import DataCatalogue
 from glambie.data.timeseries import Timeseries, TimeseriesData
-from glambie.processing.main import _run_regional_results
 from glambie.processing import process_regional_results
+from glambie.processing.main import _run_regional_results
 
 
 @pytest.mark.parametrize("area_change_type", ["static", "dynamic"])
 def test_regional_run_applies_and_removes_configured_area_change(
-    monkeypatch, area_change_type
+    monkeypatch: pytest.MonkeyPatch, area_change_type: str
 ):
     config = GlambieRunConfig.from_yaml("tests/test_data/configs/test_config.yaml")
     config.area_change_type = area_change_type
@@ -22,6 +22,7 @@ def test_regional_run_applies_and_removes_configured_area_change(
         region=REGIONS["iceland"],
         data_group=GLAMBIE_DATA_GROUPS["altimetry"],
         unit="mwe",
+        rgi_version=7,
         uncertainty_level=95,
         data=TimeseriesData(
             start_dates=np.array([2010, 2011]),
@@ -42,7 +43,7 @@ def test_regional_run_applies_and_removes_configured_area_change(
     )
     monkeypatch.setattr(
         process_regional_results,
-        "_prepare_consensus_variability_for_one_region",
+        "_prepare_combined_variability_for_one_region",
         lambda **__: original.copy(),
     )
     monkeypatch.setattr(
@@ -62,12 +63,9 @@ def test_regional_run_applies_and_removes_configured_area_change(
         7, area_change_operation="apply", area_change_type=area_change_type
     )
     expected_gt = original.convert_timeseries_to_unit_gt(rgi_area_version=7)
-    np.testing.assert_allclose(
-        results_mwe.datasets[0].data.changes, expected_mwe.data.changes
-    )
-    np.testing.assert_allclose(
-        results_gt.datasets[0].data.changes, expected_gt.data.changes
-    )
+    np.testing.assert_allclose(results_mwe.datasets[0].data.changes, expected_mwe.data.changes)
+    np.testing.assert_allclose(results_gt.datasets[0].data.changes, expected_gt.data.changes)
     assert results_mwe.datasets[0]._area_change_adjustment == (area_change_type, 7)
+    assert results_mwe.datasets[0].rgi_version == 7
     assert not results_gt.datasets[0].area_change_applied
     assert not original.area_change_applied

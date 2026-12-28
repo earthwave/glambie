@@ -1,23 +1,23 @@
-import os
-from glambie.processing.path_handling import OutputPathHandler
-from glambie.const.regions import REGIONS
-from glambie.const.data_groups import GLAMBIE_DATA_GROUPS
+from pathlib import Path
+
 import pytest
+
+from glambie.const.data_groups import GLAMBIE_DATA_GROUPS
+from glambie.const.regions import REGIONS
+from glambie.processing.path_handling import OutputPathHandler
 
 
 @pytest.fixture
-def path_helper(tmp_path: os.PathLike):
+def path_helper(tmp_path: Path):
     return OutputPathHandler(tmp_path)
 
 
-def test_get_region_output_folder_path(
-    path_helper: OutputPathHandler, tmp_path: os.PathLike
-):
+def test_get_region_output_folder_path(path_helper: OutputPathHandler, tmp_path: Path):
     region = REGIONS["iceland"]
     region_path = path_helper.get_region_output_folder_path(region=region)
-    assert path_helper.base_path == tmp_path
-    assert os.path.exists(region_path)
-    assert os.path.join(tmp_path, f"{region.rgi_id}_{region.name}") == region_path
+    assert Path(path_helper.base_path) == tmp_path
+    assert Path(region_path).exists()
+    assert tmp_path / f"{region.rgi_id}_{region.name}" == Path(region_path)
 
 
 def test_get_region_and_data_group_output_folder_path(path_helper: OutputPathHandler):
@@ -25,10 +25,10 @@ def test_get_region_and_data_group_output_folder_path(path_helper: OutputPathHan
     path = path_helper.get_region_and_data_group_output_folder_path(
         region=region, data_group=GLAMBIE_DATA_GROUPS["altimetry"]
     )
-    assert os.path.exists(path)
+    assert Path(path).exists()
     # should be subpath of region
     region_path = path_helper.get_region_output_folder_path(region=region)
-    assert os.path.realpath(path).startswith(os.path.abspath(region_path))
+    assert Path(path).resolve().is_relative_to(Path(region_path).resolve())
 
 
 def test_get_plot_output_file_path(path_helper: OutputPathHandler):
@@ -40,15 +40,13 @@ def test_get_plot_output_file_path(path_helper: OutputPathHandler):
         plot_file_name=plot_file_name,
     )
     # directory should exist
-    assert os.path.exists(os.path.dirname(plot_file_path))
+    assert Path(plot_file_path).parent.exists()
     # should be subpath of region & data_group
     region_data_group_path = path_helper.get_region_and_data_group_output_folder_path(
         region=region, data_group=GLAMBIE_DATA_GROUPS["altimetry"]
     )
-    assert os.path.realpath(plot_file_path).startswith(
-        os.path.abspath(region_data_group_path)
-    )
-    assert os.path.split(plot_file_path)[1] == plot_file_name
+    assert Path(plot_file_path).resolve().is_relative_to(Path(region_data_group_path).resolve())
+    assert Path(plot_file_path).name == plot_file_name
 
 
 def test_get_csv_output_file_path(path_helper: OutputPathHandler):
@@ -60,21 +58,17 @@ def test_get_csv_output_file_path(path_helper: OutputPathHandler):
         plot_file_name=plot_file_name,
     )
     # directory should exist
-    assert os.path.exists(os.path.dirname(plot_file_path))
+    assert Path(plot_file_path).parent.exists()
     # should be subpath of region & data_group
     region_data_group_path = path_helper.get_region_and_data_group_output_folder_path(
         region=region, data_group=GLAMBIE_DATA_GROUPS["altimetry"]
     )
-    assert os.path.realpath(plot_file_path).startswith(
-        os.path.abspath(region_data_group_path)
-    )
-    assert os.path.split(plot_file_path)[1] == plot_file_name
+    assert Path(plot_file_path).resolve().is_relative_to(Path(region_data_group_path).resolve())
+    assert Path(plot_file_path).name == plot_file_name
 
 
-def test_get_config_output_folder_path(
-    path_helper: OutputPathHandler, tmp_path: os.PathLike
-):
+def test_get_config_output_folder_path(path_helper: OutputPathHandler, tmp_path: Path):
     config_path = path_helper.get_config_output_folder_path()
-    assert path_helper.base_path == tmp_path
-    assert os.path.exists(config_path)
-    assert os.path.join(tmp_path, "configs") == config_path
+    assert Path(path_helper.base_path) == tmp_path
+    assert Path(config_path).exists()
+    assert tmp_path / "configs" == Path(config_path)

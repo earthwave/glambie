@@ -1,10 +1,12 @@
+"""Save intermediate processing results as CSV files."""
+
 import logging
 
-from glambie.data.data_catalogue import DataCatalogue
 from glambie.const.data_groups import GlambieDataGroup
+from glambie.const.regions import RGIRegion
+from glambie.data.data_catalogue import DataCatalogue
 from glambie.data.timeseries import Timeseries
 from glambie.processing.path_handling import OutputPathHandler
-from glambie.const.regions import RGIRegion
 
 log = logging.getLogger(__name__)
 
@@ -21,7 +23,34 @@ def save_all_csvs_for_region_data_group_processing(
     data_catalogue_calibrated_series: DataCatalogue,
     timeseries_annual_combined: Timeseries,
     timeseries_trend_combined: Timeseries,
-):
+) -> None:
+    """Save raw, homogenized, and combined timeseries CSV files.
+
+    Parameters
+    ----------
+    output_path_handler : OutputPathHandler
+        Handler for the output paths.
+    region : RGIRegion
+        Region whose results are being saved.
+    data_group : GlambieDataGroup
+        Data group whose results are being saved.
+    data_catalogue_annual_raw : DataCatalogue
+        Raw annual datasets.
+    data_catalogue_trends_raw : DataCatalogue
+        Raw long-term trend datasets.
+    data_catalogue_annual_homogenized : DataCatalogue
+        Homogenized annual datasets.
+    data_catalogue_annual_anomalies : DataCatalogue
+        Annual variability datasets.
+    data_catalogue_trends_homogenized : DataCatalogue
+        Homogenized long-term trend datasets.
+    data_catalogue_calibrated_series : DataCatalogue
+        Annual datasets calibrated with long-term trends.
+    timeseries_annual_combined : Timeseries
+        Combined annual timeseries.
+    timeseries_trend_combined : Timeseries
+        Combined long-term trend timeseries.
+    """
     # save out all catalogues
     for ds in data_catalogue_annual_raw.datasets:
         ds.save_data_as_csv(

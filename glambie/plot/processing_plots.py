@@ -542,9 +542,13 @@ def plot_recalibration_of_annual_variability_with_trends(
     colours = get_colours(len(catalogue_trends.datasets))
 
     # plot non-cumulative timeseries
-    for count, (ds_trend, ds_annual) in enumerate(
-        zip(catalogue_trends.datasets, catalogue_calibrated_series.datasets, strict=True)
-    ):
+    # Note: catalogue_trends and catalogue_calibrated_series may have different lengths
+    # for gravimetry data where trend datasets are aggregated differently than annual datasets.
+    # Only pair up datasets that exist in both catalogues.
+    min_length = min(len(catalogue_trends.datasets), len(catalogue_calibrated_series.datasets))
+    for count in range(min_length):
+        ds_trend = catalogue_trends.datasets[count]
+        ds_annual = catalogue_calibrated_series.datasets[count]
         plot_non_cumulative_timeseries_on_axis(
             result_dataframe=ds_trend.data.as_dataframe(),
             ax=axes[0],
@@ -562,9 +566,9 @@ def plot_recalibration_of_annual_variability_with_trends(
         )
 
     # plot cumulative
-    for count, (trends, annual) in enumerate(
-        zip(catalogue_trends.datasets, catalogue_calibrated_series.datasets, strict=True)
-    ):
+    for count in range(min_length):
+        trends = catalogue_trends.datasets[count]
+        annual = catalogue_calibrated_series.datasets[count]
         plot_cumulative_timeseries_on_axis(
             timeseries=trends,
             ax=axes[1],

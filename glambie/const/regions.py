@@ -1,6 +1,10 @@
 """Regional glacier area metadata and lookup tables."""
 
 from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
 
 
 @dataclass
@@ -27,8 +31,8 @@ class RGIRegion:
         Relative uncertainty in the regional area.
     area_change : float | None
         Annual glacier area change rate.
-    area_change_reference_year : int | None
-        Year when the RGI area was correct.
+    rgi5_area_reference_year, rgi6_area_reference_year, rgi7_area_reference_year : int | None
+        Reference year for each RGI area version.
     glaciological_year_start : float
         Fractional year when the glaciological year begins.
     """
@@ -40,34 +44,163 @@ class RGIRegion:
     rgi5_area: float
     rgi6_area: float
     rgi7_area: float
-    area_uncertainty_percentage: float | None  # area uncertainty would be area_uncertainty_percentage * area
-    area_change: float | None  # glacier area change rate for a region (per year)
-    area_change_reference_year: int | None  # year when the RGI area was correct
+    area_uncertainty_percentage: float | None
+    area_change: float | None
+    rgi5_area_reference_year: int | None
+    rgi6_area_reference_year: int | None
+    rgi7_area_reference_year: int | None
     glaciological_year_start: float  # decimal of when the glaciological year starts, e.g. 0.75 would be October
 
-    def get_adjusted_area(self, start_date: float, end_date: float, rgi_area_version: int) -> float:
+    def get_static_adjusted_area(
+        self,
+        start_date: float | np.ndarray,
+        end_date: float | np.ndarray,
+        rgi_area_version: int,
+    ) -> float | np.ndarray:
         """
-        Calculate the area adjusted for the given time period.
+        Calculate the area adjusted using a static regional area-change rate.
 
         Parameters
         ----------
-        start_date : float
+        start_date : float or np.ndarray
             start date of time period to be considered
-        end_date : float
+        end_date : float or np.ndarray
             end date of time period to be considered
         rgi_area_version : int
             version of RGI area, currently implemented are 5, 6 and 7
 
         Returns
         -------
-        float
+        float or np.ndarray
             adjusted area to time period given in km2
+
+        Raises
+        ------
+        ValueError
+            If the RGI version is unsupported or the reference year or area
+            change is unavailable.
         """
+        if rgi_area_version not in (5, 6, 7):
+            raise ValueError(f"Unsupported RGI area version: {rgi_area_version}")
+        reference_year = getattr(self, f"rgi{rgi_area_version}_area_reference_year")
+        if reference_year is None or self.area_change is None:
+            raise ValueError(f"Area change or RGI{rgi_area_version} reference year is unavailable for {self.name}")
         time_period_mean = (start_date + end_date) / 2
         static_area = getattr(self, f"rgi{rgi_area_version!s}_area")
-        return (
-            static_area + (time_period_mean - self.area_change_reference_year) * (self.area_change / 100) * static_area
+        return static_area + (time_period_mean - reference_year) * (self.area_change / 100) * static_area
+
+    def _convert_to_closest_glaciological_year(self, year: float | np.ndarray) -> float | np.ndarray:
+        """Convert a calendar year to the closest glaciological year start.
+
+        Parameters
+        ----------
+        year : float or np.ndarray
+            Calendar year(s) as integers or decimals.
+
+        Returns
+        -------
+        float or np.ndarray
+            Year(s) adjusted to the closest glaciological year start.
+            For example, if glaciological_year_start = 0.75:
+            - 2000 -> 1999.75 (since 1999.75 is 0.25 away, closer than 2000.75 which is 0.75 away)
+            For glaciological_year_start = 0.25:
+            - 2000 -> 2000.25 (since 2000.25 is 0.25 away, closer than 1999.25 which is 0.75 away)
+        """
+        year_array = np.asarray(year, dtype=float)
+        year_int = np.floor(year_array).astype(int)
+
+        # For a given integer year N, the two candidate glaciological year starts are:
+        # Option 1: (N - 1) + glaciological_year_start  (e.g., 1999.75)
+        # Option 2: N + glaciological_year_start         (e.g., 2000.75)
+        # We pick the one closest to the original year
+
+        glac_year_1 = (year_int - 1) + self.glaciological_year_start
+        glac_year_2 = year_int + self.glaciological_year_start
+
+        # Distance from the original year to each candidate
+        dist_1 = np.abs(year_array - glac_year_1)
+        dist_2 = np.abs(year_array - glac_year_2)
+
+        # Choose the closer one
+        result = np.where(dist_1 <= dist_2, glac_year_1, glac_year_2)
+
+        return float(result) if result.ndim == 0 else result
+
+    def get_dynamic_adjusted_area(
+        self, start_date: float | np.ndarray, end_date: float | np.ndarray, rgi_area_version: int
+    ) -> float | np.ndarray:
+        """Calculate dynamically adjusted areas from annual regional data.
+
+        Parameters
+        ----------
+        start_date, end_date : float or np.ndarray
+            Start and end dates of each interval, as decimal years.
+        rgi_area_version : int
+            RGI version (5, 6, or 7).
+
+        Returns
+        -------
+        float or np.ndarray
+            Area in km2, interpolated at each midpoint between each start and end date.
+
+        Raises
+        ------
+        ValueError
+            If the region or area data are unavailable or invalid, or a
+            midpoint requires extrapolation more than two years beyond the data.
+        """
+        if rgi_area_version not in (5, 6, 7):
+            raise ValueError(f"Unsupported RGI area version: {rgi_area_version}")
+
+        # Determine which file to use
+        if rgi_area_version in (5, 6):
+            data_filename = "dynamic_rgi6_area_km2.csv"
+            version_label = "RGI6/5"
+        else:
+            data_filename = "dynamic_rgi7_area_km2.csv"
+            version_label = "RGI7"
+
+        data_path = Path(__file__).with_name(data_filename)
+        areas = pd.read_csv(data_path, index_col="region_no")
+        if not areas.index.is_unique:
+            raise ValueError(f"Dynamic {version_label} area data contains duplicate regions")
+        if self.rgi_id not in areas.index:
+            raise ValueError(f"No dynamic {version_label} area data for region {self.name}")
+
+        years = areas.columns.to_numpy(dtype=float)
+        # Convert integer years from CSV to closest glaciological year starts
+        years = np.asarray(self._convert_to_closest_glaciological_year(years))
+
+        values = areas.loc[self.rgi_id].to_numpy(dtype=float)
+        if (
+            len(years) < 2
+            or not np.all(np.isfinite(years))
+            or not np.all(np.diff(years) > 0)
+            or not np.all(np.isfinite(values))
+            or np.any(values <= 0)
+        ):
+            raise ValueError(f"Invalid dynamic {version_label} area data for region {self.name}")
+
+        dates = (np.asarray(start_date) + np.asarray(end_date)) / 2
+        if not np.all(np.isfinite(dates)):
+            raise ValueError("Dynamic area adjustment requires finite interval midpoints")
+        if np.any((dates < years[0] - 2) | (dates > years[-1] + 2)):
+            raise ValueError("Dynamic area adjustment cannot extrapolate more than two years")
+
+        result = np.interp(dates, years, values)
+        result = np.where(
+            dates < years[0],
+            values[0] + (dates - years[0]) * (values[1] - values[0]) / (years[1] - years[0]),
+            result,
         )
+        result = np.where(
+            dates > years[-1],
+            values[-1] + (dates - years[-1]) * (values[-1] - values[-2]) / (years[-1] - years[-2]),
+            result,
+        )
+        if np.any(result <= 0):
+            raise ValueError(f"Dynamic {version_label} area is not positive for region {self.name}")
+        return float(result) if result.ndim == 0 else result
 
     def __str__(self) -> str:
         """Return the region's identifiers as a string.
@@ -90,6 +223,8 @@ class RGIRegion:
         return hash(self.name)
 
 
+# Version-specific years are placeholders copied from the original regional
+# reference year until verified RGI 5, 6 and 7 reference years are available.
 REGIONS = {
     "global": RGIRegion(
         rgi_id=0,
@@ -101,7 +236,9 @@ REGIONS = {
         rgi7_area=706744,
         area_uncertainty_percentage=None,
         area_change=None,
-        area_change_reference_year=None,
+        rgi5_area_reference_year=None,
+        rgi6_area_reference_year=None,
+        rgi7_area_reference_year=None,
         glaciological_year_start=0,
     ),
     "alaska": RGIRegion(
@@ -114,7 +251,9 @@ REGIONS = {
         rgi7_area=86708,
         area_uncertainty_percentage=0.05,  # 5% defined in GlamBIE Assessment Algorithm
         area_change=-0.48,
-        area_change_reference_year=2009,
+        rgi5_area_reference_year=2008,
+        rgi6_area_reference_year=2008,
+        rgi7_area_reference_year=2009,
         glaciological_year_start=0.75,
     ),
     "western_canada_us": RGIRegion(
@@ -127,7 +266,9 @@ REGIONS = {
         rgi7_area=14521,
         area_uncertainty_percentage=0.05,
         area_change=-0.54,
-        area_change_reference_year=2003,
+        rgi5_area_reference_year=2001,
+        rgi6_area_reference_year=2001,
+        rgi7_area_reference_year=2003,
         glaciological_year_start=0.75,
     ),
     "arctic_canada_north": RGIRegion(
@@ -140,7 +281,9 @@ REGIONS = {
         rgi7_area=105370,
         area_uncertainty_percentage=0.05,
         area_change=-0.07,
-        area_change_reference_year=2000,
+        rgi5_area_reference_year=1999,
+        rgi6_area_reference_year=1999,
+        rgi7_area_reference_year=2000,
         glaciological_year_start=0.75,
     ),
     "arctic_canada_south": RGIRegion(
@@ -153,7 +296,9 @@ REGIONS = {
         rgi7_area=40538,
         area_uncertainty_percentage=0.05,
         area_change=-0.08,
-        area_change_reference_year=2001,
+        rgi5_area_reference_year=2000,
+        rgi6_area_reference_year=2000,
+        rgi7_area_reference_year=2001,
         glaciological_year_start=0.75,
     ),
     "greenland_periphery": RGIRegion(
@@ -166,7 +311,9 @@ REGIONS = {
         rgi7_area=90482,
         area_uncertainty_percentage=0.05,
         area_change=-0.82,
-        area_change_reference_year=2000,
+        rgi5_area_reference_year=1999,
+        rgi6_area_reference_year=1999,
+        rgi7_area_reference_year=2000,
         glaciological_year_start=0.75,
     ),
     "iceland": RGIRegion(
@@ -179,7 +326,9 @@ REGIONS = {
         short_name="ISL",
         area_uncertainty_percentage=0.05,  # 5% defined in GlamBIE Assessment Algorithm
         area_change=-0.36,
-        area_change_reference_year=2001,
+        rgi5_area_reference_year=2001,
+        rgi6_area_reference_year=2001,
+        rgi7_area_reference_year=2001,
         glaciological_year_start=0.75,
     ),
     "svalbard": RGIRegion(
@@ -192,7 +341,9 @@ REGIONS = {
         rgi7_area=33959,
         area_uncertainty_percentage=0.05,  # 5% defined in GlamBIE Assessment Algorithm
         area_change=-0.26,
-        area_change_reference_year=2007,
+        rgi5_area_reference_year=2006,
+        rgi6_area_reference_year=2006,
+        rgi7_area_reference_year=2007,
         glaciological_year_start=0.75,
     ),
     "scandinavia": RGIRegion(
@@ -205,7 +356,9 @@ REGIONS = {
         rgi7_area=2948,
         area_uncertainty_percentage=0.05,
         area_change=-0.27,
-        area_change_reference_year=2003,
+        rgi5_area_reference_year=2002,
+        rgi6_area_reference_year=2002,
+        rgi7_area_reference_year=2003,
         glaciological_year_start=0.75,
     ),
     "russian_arctic": RGIRegion(
@@ -218,7 +371,9 @@ REGIONS = {
         rgi7_area=51595,
         area_uncertainty_percentage=0.05,
         area_change=-0.08,
-        area_change_reference_year=2005,
+        rgi5_area_reference_year=2001,
+        rgi6_area_reference_year=2001,
+        rgi7_area_reference_year=2005,
         glaciological_year_start=0.75,
     ),
     "north_asia": RGIRegion(
@@ -231,7 +386,9 @@ REGIONS = {
         rgi7_area=2643,
         area_uncertainty_percentage=0.05,
         area_change=-0.43,
-        area_change_reference_year=2003,
+        rgi5_area_reference_year=2008,
+        rgi6_area_reference_year=2008,
+        rgi7_area_reference_year=2003,
         glaciological_year_start=0.75,
     ),
     "central_europe": RGIRegion(
@@ -244,7 +401,9 @@ REGIONS = {
         rgi7_area=2124,
         area_uncertainty_percentage=0.05,
         area_change=-0.93,
-        area_change_reference_year=2004,
+        rgi5_area_reference_year=2003,
+        rgi6_area_reference_year=2003,
+        rgi7_area_reference_year=2004,
         glaciological_year_start=0.75,
     ),
     "caucasus_middle_east": RGIRegion(
@@ -257,7 +416,9 @@ REGIONS = {
         rgi7_area=1407,
         area_uncertainty_percentage=0.05,
         area_change=-0.53,
-        area_change_reference_year=2000,
+        rgi5_area_reference_year=1997,
+        rgi6_area_reference_year=1997,
+        rgi7_area_reference_year=2000,
         glaciological_year_start=0.75,
     ),
     "central_asia": RGIRegion(
@@ -270,7 +431,9 @@ REGIONS = {
         rgi7_area=50344,
         area_uncertainty_percentage=0.05,  # 5% defined in GlamBIE Assessment Algorithm
         area_change=-0.18,
-        area_change_reference_year=2001,
+        rgi5_area_reference_year=2001,
+        rgi6_area_reference_year=2001,
+        rgi7_area_reference_year=2001,
         glaciological_year_start=0.75,
     ),
     "south_asia_west": RGIRegion(
@@ -283,7 +446,9 @@ REGIONS = {
         rgi7_area=33075,
         area_uncertainty_percentage=0.05,
         area_change=-0.36,
-        area_change_reference_year=2001,
+        rgi5_area_reference_year=2005,
+        rgi6_area_reference_year=2005,
+        rgi7_area_reference_year=2001,
         glaciological_year_start=0.75,
     ),
     "south_asia_east": RGIRegion(
@@ -296,7 +461,9 @@ REGIONS = {
         rgi7_area=16049,
         area_uncertainty_percentage=0.05,
         area_change=-0.47,
-        area_change_reference_year=2001,
+        rgi5_area_reference_year=2000,
+        rgi6_area_reference_year=2000,
+        rgi7_area_reference_year=2001,
         glaciological_year_start=0.75,
     ),
     "low_latitudes": RGIRegion(
@@ -309,7 +476,9 @@ REGIONS = {
         rgi7_area=1929,
         area_uncertainty_percentage=0.05,
         area_change=-1.19,
-        area_change_reference_year=1999,
+        rgi5_area_reference_year=2001,
+        rgi6_area_reference_year=2001,
+        rgi7_area_reference_year=1999,
         glaciological_year_start=0.0,
     ),
     "southern_andes": RGIRegion(
@@ -322,7 +491,9 @@ REGIONS = {
         rgi7_area=27674,
         area_uncertainty_percentage=0.05,
         area_change=-0.18,
-        area_change_reference_year=2002,
+        rgi5_area_reference_year=2000,
+        rgi6_area_reference_year=2000,
+        rgi7_area_reference_year=2002,
         glaciological_year_start=0.25,
     ),
     "new_zealand": RGIRegion(
@@ -335,7 +506,9 @@ REGIONS = {
         rgi7_area=886,
         area_uncertainty_percentage=0.05,
         area_change=-0.69,
-        area_change_reference_year=2001,
+        rgi5_area_reference_year=1978,
+        rgi6_area_reference_year=1978,
+        rgi7_area_reference_year=2001,
         glaciological_year_start=0.25,
     ),
     "antarctic_and_subantarctic": RGIRegion(
@@ -348,7 +521,9 @@ REGIONS = {
         rgi7_area=133432,
         area_uncertainty_percentage=0.05,
         area_change=-0.27,
-        area_change_reference_year=1991,
+        rgi5_area_reference_year=1986,
+        rgi6_area_reference_year=1986,
+        rgi7_area_reference_year=1991,
         glaciological_year_start=0.25,
     ),
     "high_mountain_asia": RGIRegion(
@@ -361,7 +536,9 @@ REGIONS = {
         rgi7_area=99468,
         area_uncertainty_percentage=0.05,
         area_change=-0.34,
-        area_change_reference_year=2001,
+        rgi5_area_reference_year=2002,
+        rgi6_area_reference_year=2002,
+        rgi7_area_reference_year=2001,
         glaciological_year_start=0.75,
     ),
 }

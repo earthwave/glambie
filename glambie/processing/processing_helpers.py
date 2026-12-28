@@ -2,6 +2,7 @@
 
 import logging
 import warnings
+from typing import Literal
 
 import numpy as np
 import pandas as pd
@@ -438,7 +439,11 @@ def convert_datasets_to_unit_mwe(data_catalogue: DataCatalogue, rgi_area_version
     return DataCatalogue.from_list(datasets, base_path=data_catalogue.base_path)
 
 
-def convert_datasets_to_unit_gt(data_catalogue: DataCatalogue, rgi_area_version: int) -> DataCatalogue:
+def convert_datasets_to_unit_gt(
+    data_catalogue: DataCatalogue,
+    rgi_area_version: int,
+    area_change_type: Literal["static", "dynamic"],
+) -> DataCatalogue:
     """
     Convert all datasets in a catalogue to Gigatonnes.
 
@@ -448,6 +453,9 @@ def convert_datasets_to_unit_gt(data_catalogue: DataCatalogue, rgi_area_version:
         data catalogue to be converted
     rgi_area_version : int
         version of RGI area to use for area adjustment
+    area_change_type : {"static", "dynamic"},
+        Type of area adjustment applied, which must also be used
+        to remove it.
 
     Returns
     -------
@@ -457,7 +465,11 @@ def convert_datasets_to_unit_gt(data_catalogue: DataCatalogue, rgi_area_version:
     datasets = []
     for ds in data_catalogue.datasets:
         # first remove area change
-        ds = ds.apply_or_remove_area_change(rgi_area_version, apply_area_change=False)
+        ds = ds.apply_or_remove_area_change(
+            rgi_area_version,
+            area_change_operation="remove",
+            area_change_type=area_change_type,
+        )
         # then convert to gt with constant area
         datasets.append(ds.convert_timeseries_to_unit_gt(rgi_area_version=rgi_area_version))
     return DataCatalogue.from_list(datasets, base_path=data_catalogue.base_path)

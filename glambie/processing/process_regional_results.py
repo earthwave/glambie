@@ -764,6 +764,7 @@ def _run_region_trends_for_one_source(
     catalogue_calibrated_series = calibrate_timeseries_with_trends_catalogue(
         data_catalogue_trends_homogenized, annual_combined_full_ext
     )
+
     # now combine the calibrated timeseries
     # the trends are not removed when combining, because the dfferences in periods are already reflected
     # with the annual variability dataset

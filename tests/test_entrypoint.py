@@ -13,3 +13,5 @@ def test_main(mock_run_assessment: MagicMock, capsys: pytest.CaptureFixture[str]
     stdout = str(capsys.readouterr())
     assert "GlaMBIE" in stdout
     mock_run_assessment.assert_called_once()
+    assert mock_run_assessment.call_args.kwargs["glambie_run_config"].area_change_type == "static"
+    assert mock_run_assessment.call_args.kwargs["output_path_handler"] is None

@@ -1,3 +1,4 @@
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -572,7 +573,7 @@ def test_convert_timeseries_to_longterm_trend_errors(example_timeseries_ingested
 
 def test_apply_area_change(example_timeseries_ingested: Timeseries):
     timeseries_area_change = example_timeseries_ingested.apply_or_remove_area_change(
-        rgi_area_version=7, apply_area_change=True
+        rgi_area_version=7, area_change_operation="apply", area_change_type="static"
     )
     assert not np.array_equal(
         example_timeseries_ingested.data.changes,
@@ -582,19 +583,38 @@ def test_apply_area_change(example_timeseries_ingested: Timeseries):
     assert timeseries_area_change.area_change_applied
 
 
+@pytest.mark.parametrize(("rgi", "reference_year"), [(5, 1990), (6, 2000), (7, 2010)])
+def test_apply_area_change_uses_version_reference_year(
+    example_timeseries_ingested: Timeseries, rgi: int, reference_year: int
+):
+    example_timeseries_ingested.region = replace(
+        example_timeseries_ingested.region,
+        rgi5_area_reference_year=1990,
+        rgi6_area_reference_year=2000,
+        rgi7_area_reference_year=2010,
+    )
+    result = example_timeseries_ingested.apply_or_remove_area_change(
+        rgi, area_change_operation="apply", area_change_type="static"
+    )
+    data = example_timeseries_ingested.data
+    midpoints = (np.array(data.start_dates) + np.array(data.end_dates)) / 2
+    factor = 1 + (midpoints - reference_year) * (example_timeseries_ingested.region.area_change / 100)
+    np.testing.assert_allclose(result.data.changes, data.changes / factor)
+
+
 def test_apply_area_change_convert_to_gt_equals_same(example_timeseries_ingested: Timeseries):
     timeseries_area_change = example_timeseries_ingested.apply_or_remove_area_change(
-        rgi_area_version=7, apply_area_change=True
+        rgi_area_version=7, area_change_operation="apply", area_change_type="static"
     )
 
     # converting to gt should now give us the same result using the different areas
     # 1 convert the mwe without area change to Gt
-    glacier_area = example_timeseries_ingested.region.rgi6_area
+    glacier_area = example_timeseries_ingested.region.rgi7_area
     gt_no_area_c = meters_water_equivalent_to_gigatonnes(
         [example_timeseries_ingested.data.changes[0]], area_km2=glacier_area
     )
     # 2 convert the mwe with area change to Gt, using the ahjusted area
-    t_0 = timeseries_area_change.region.area_change_reference_year
+    t_0 = timeseries_area_change.region.rgi7_area_reference_year
     area_change = timeseries_area_change.region.area_change
     t_i = (timeseries_area_change.data.start_dates[0] + timeseries_area_change.data.end_dates[0]) / 2
     adjusted_area = glacier_area + (t_i - t_0) * (area_change / 100) * glacier_area
@@ -605,10 +625,10 @@ def test_apply_area_change_convert_to_gt_equals_same(example_timeseries_ingested
 
 def test_apply_area_change_and_remove(example_timeseries_ingested: Timeseries):
     timeseries_area_change = example_timeseries_ingested.apply_or_remove_area_change(
-        rgi_area_version=7, apply_area_change=True
+        rgi_area_version=7, area_change_operation="apply", area_change_type="static"
     )
     timeseries_area_change_removed = timeseries_area_change.apply_or_remove_area_change(
-        rgi_area_version=7, apply_area_change=False
+        rgi_area_version=7, area_change_operation="remove", area_change_type="static"
     )
     assert np.array_equal(
         example_timeseries_ingested.data.changes,
@@ -618,24 +638,96 @@ def test_apply_area_change_and_remove(example_timeseries_ingested: Timeseries):
     assert not timeseries_area_change_removed.area_change_applied
 
 
+def test_dynamic_area_change_interpolates_and_round_trips(example_timeseries_ingested: Timeseries):
+    original = example_timeseries_ingested
+    result = original.apply_or_remove_area_change(7, area_change_operation="apply", area_change_type="dynamic")
+    # Iceland's CSV years are now converted to glaciological years:
+    # 2010 -> 2009.75, 2011 -> 2010.75
+    # Observation midpoints are 2010.15 and 2010.25 (unchanged)
+    # Interpolation happens between (2009.75, 10668.89) and (2010.75, 10625.36)
+    csv_year_1_converted = original.region._convert_to_closest_glaciological_year(2010.0)
+    csv_year_2_converted = original.region._convert_to_closest_glaciological_year(2011.0)
+    val_2010 = 10668.892126415349
+    val_2011 = 10625.358146798522
+
+    midpoints = np.array([2010.15, 2010.25])
+    adjusted_areas = val_2010 + (midpoints - csv_year_1_converted) * (val_2011 - val_2010) / (
+        csv_year_2_converted - csv_year_1_converted
+    )
+    expected = original.data.changes * original.region.rgi7_area / adjusted_areas
+    np.testing.assert_allclose(result.data.changes, expected)
+    restored = result.apply_or_remove_area_change(7, area_change_operation="remove", area_change_type="dynamic")
+    np.testing.assert_allclose(restored.data.changes, original.data.changes)
+    assert not restored.area_change_applied
+
+
+@pytest.mark.parametrize(
+    "midpoint",
+    [1973, 2026.5],
+)
+def test_dynamic_area_change_extrapolates_up_to_two_years(example_timeseries_ingested: Timeseries, midpoint: float):
+    ts = example_timeseries_ingested
+    ts.data.start_dates = np.array([midpoint - 0.5, midpoint - 0.5])
+    ts.data.end_dates = np.array([midpoint + 0.5, midpoint + 0.5])
+    ts.data.changes = np.array([1.0, 1.0])
+    result = ts.apply_or_remove_area_change(7, area_change_operation="apply", area_change_type="dynamic")
+    # Verify that the method succeeds without raising an error
+    # (The exact area value will depend on the extrapolation formula)
+    # Just verify that the result is a valid change value
+    assert np.isfinite(result.data.changes[0])
+    assert result.data.changes[0] > 0
+
+
+@pytest.mark.parametrize("midpoint", [1972.74, 2026.76])
+def test_dynamic_area_change_rejects_excess_extrapolation(example_timeseries_ingested: Timeseries, midpoint: float):
+    ts = example_timeseries_ingested
+    ts.data.start_dates = np.array([midpoint - 0.5, midpoint - 0.5])
+    ts.data.end_dates = np.array([midpoint + 0.5, midpoint + 0.5])
+    with pytest.raises(ValueError, match="two years"):
+        ts.apply_or_remove_area_change(7, area_change_operation="apply", area_change_type="dynamic")
+
+
+def test_removing_area_change_rejects_wrong_type_or_version(
+    example_timeseries_ingested: Timeseries,
+):
+    ts = example_timeseries_ingested.apply_or_remove_area_change(
+        7, area_change_operation="apply", area_change_type="dynamic"
+    )
+    with pytest.raises(ValueError, match="type"):
+        ts.apply_or_remove_area_change(7, area_change_operation="remove", area_change_type="static")
+    with pytest.raises(ValueError, match="RGI"):
+        ts.apply_or_remove_area_change(6, area_change_operation="remove", area_change_type="dynamic")
+
+
+def test_apply_area_change_rejects_invalid_type(example_timeseries_ingested: Timeseries):
+    with pytest.raises(ValueError, match="area_change_type"):
+        example_timeseries_ingested.apply_or_remove_area_change(
+            7, area_change_operation="apply", area_change_type="invalid"
+        )
+
+
 def test_apply_area_change_and_wrong_unit(example_timeseries_ingested: Timeseries):
     example_timeseries_ingested.unit = "gt"
     with pytest.raises(
         ValueError,
         match=r"Area change should only be applied/removed to 'm' or 'mwe'",
     ):
-        example_timeseries_ingested.apply_or_remove_area_change(rgi_area_version=7, apply_area_change=True)
+        example_timeseries_ingested.apply_or_remove_area_change(
+            rgi_area_version=7, area_change_operation="apply", area_change_type="static"
+        )
 
 
 def test_apply_area_change_when_already_applied(example_timeseries_ingested: Timeseries):
     timeseries_area_change = example_timeseries_ingested.apply_or_remove_area_change(
-        rgi_area_version=7, apply_area_change=True
+        rgi_area_version=7, area_change_operation="apply", area_change_type="static"
     )
     with pytest.raises(
         ValueError,
         match=r"Area change is already applied to current dataset",
     ):
-        timeseries_area_change.apply_or_remove_area_change(rgi_area_version=7, apply_area_change=True)
+        timeseries_area_change.apply_or_remove_area_change(
+            rgi_area_version=7, area_change_operation="apply", area_change_type="static"
+        )
 
 
 def test_remove_area_change_when_already_removed(example_timeseries_ingested: Timeseries):
@@ -644,14 +736,16 @@ def test_remove_area_change_when_already_removed(example_timeseries_ingested: Ti
         ValueError,
         match=r"Area change is not applied to current dataset",
     ):
-        example_timeseries_ingested.apply_or_remove_area_change(rgi_area_version=7, apply_area_change=False)
+        example_timeseries_ingested.apply_or_remove_area_change(
+            rgi_area_version=7, area_change_operation="remove", area_change_type="static"
+        )
 
 
 def test_raises_value_error_when_converting_to_gt_with_area_change_applied(
     example_timeseries_ingested: Timeseries,
 ):
     timeseries_area_change = example_timeseries_ingested.apply_or_remove_area_change(
-        rgi_area_version=7, apply_area_change=True
+        rgi_area_version=7, area_change_operation="apply", area_change_type="static"
     )
     with pytest.raises(
         ValueError,

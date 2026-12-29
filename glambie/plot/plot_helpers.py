@@ -40,7 +40,7 @@ def get_colours(number_of_colours: int) -> list[str]:
     return COLOURS[:number_of_colours]
 
 
-def autoscale_y_axis(ax, margin=0.1):
+def autoscale_y_axis(ax: mpl.axes.Axes, margin: float = 0.1) -> None:
     """
     Rescale the y-axis based on visible data.
 
@@ -50,14 +50,14 @@ def autoscale_y_axis(ax, margin=0.1):
 
     Parameters
     ----------
-    ax : matplitlib.axes.axes
+    ax : mpl.axes.Axes
         a matplotlib axes object
-    margin : float, optional
+    margin : float
         the fraction of the total height of the y-data to pad the upper and
         lower ylims, by default 0.1
     """
 
-    def get_bottom_top(line):
+    def get_bottom_top(line: mpl.lines.Line2D) -> tuple[float, float]:
         xd = line.get_xdata()
         yd = line.get_ydata()
         lo, hi = ax.get_xlim()
@@ -83,15 +83,15 @@ def autoscale_y_axis(ax, margin=0.1):
 def create_three_panel_plot(
     figsize: tuple[float, float] = (12, 11.5),
     height_ratios: tuple[float, float, float] = (1.25, 1.05, 1.6),
-):
+) -> tuple[mpl.figure.Figure, np.ndarray]:
     """
     Create a taller three-panel plot with a shared x-axis and no gap between panels.
 
     Parameters
     ----------
-    figsize : tuple[float, float], optional
+    figsize : tuple[float, float]
         matplotlib figure size, by default (12, 11.5)
-    height_ratios : tuple[float, float, float], optional
+    height_ratios : tuple[float, float, float]
         relative panel heights, by default (1.25, 1.05, 1.6)
 
     Returns
@@ -116,15 +116,15 @@ def create_three_panel_plot(
 def create_two_panel_plot(
     figsize: tuple[float, float] = (12, 8.8),
     height_ratios: tuple[float, float] = (1.1, 1.45),
-):
+) -> tuple[mpl.figure.Figure, np.ndarray]:
     """
     Create a two-panel plot with a shared x-axis and no gap between panels.
 
     Parameters
     ----------
-    figsize : tuple[float, float], optional
+    figsize : tuple[float, float]
         matplotlib figure size, by default (12, 8.8)
-    height_ratios : tuple[float, float], optional
+    height_ratios : tuple[float, float]
         relative panel heights, by default (1.1, 1.45)
 
     Returns
@@ -159,11 +159,11 @@ def get_annual_variability_ylim(
     ----------
     dataframes : list[pd.DataFrame]
         timeseries dataframes to inspect
-    min_period : float, optional
+    min_period : float
         minimum interval length to treat as annual-scale variability, by default 0.75
-    min_padding : float, optional
+    min_padding : float
         minimum padding to add around the focus range, by default 1.0
-    padding_fraction : float, optional
+    padding_fraction : float
         fractional padding relative to the focus span, by default 0.15
 
     Returns
@@ -178,7 +178,7 @@ def get_annual_variability_ylim(
         if len(dataframe) == 0:
             continue
         time_period = dataframe["end_dates"] - dataframe["start_dates"]
-        valid_mask = time_period != 0
+        valid_mask = np.isfinite(time_period) & (time_period != 0) & np.isfinite(dataframe["changes"])
         if not valid_mask.any():
             continue
         rates = dataframe.loc[valid_mask, "changes"] / time_period.loc[valid_mask]
@@ -205,7 +205,7 @@ def add_vertical_year_lines(
     colour: str = "0.72",
     linewidth: float = 0.6,
     linestyle: str = "--",
-):
+) -> None:
     """
     Add vertical divider lines at major x-tick positions across one or more axes.
 
@@ -217,11 +217,11 @@ def add_vertical_year_lines(
         lower x-limit used to determine year divider placement
     end_date : float
         upper x-limit used to determine year divider placement
-    colour : str, optional
+    colour : str
         line colour, by default "0.6"
-    linewidth : float, optional
+    linewidth : float
         line width, by default 0.8
-    linestyle : str, optional
+    linestyle : str
         line style, by default "--"
     """
     if isinstance(axes, np.ndarray):
@@ -255,6 +255,16 @@ def split_cumulative_points_by_gap(
     connect the end of one valid section to the start of the next. This keeps the
     next segment visually anchored at the last valid level while leaving a real
     line gap in the plot.
+
+    Parameters
+    ----------
+    points : list[dict]
+        list of point dictionaries with x and y values
+
+    Returns
+    -------
+    list[list[dict]]
+        list of segments, where each segment is a list of contiguous points
     """
     segments: list[list[dict]] = []
     current_segment: list[dict] = []
@@ -286,7 +296,7 @@ def apply_vertical_adjustment_for_cumulative_plot(
     timeseries_to_adjust: pd.DataFrame, reference_timeseries: pd.DataFrame
 ) -> pd.DataFrame:
     """
-    Calculates vertical adjustment for plotting a cumulative series.
+    Calculate vertical adjustment for plotting a cumulative series.
 
     Real gaps are identified from the cumulative series itself: the first valid
     value after a missing row or a date jump is treated as a new segment. Each
@@ -439,9 +449,9 @@ def plot_non_cumulative_timeseries_on_axis(
     label: str = "",
     linestyle: str = "-",
     plot_errors: bool = True,
-):
+) -> None:
     """
-    Plots a non-cumulative dataframe on a given axis
+    Plot a non-cumulative dataframe on a given axis.
 
     Parameters
     ----------
@@ -451,33 +461,57 @@ def plot_non_cumulative_timeseries_on_axis(
         matplotlib axis to be plotted on
     colour : str
         hex colour for plot
-    label : str, optional
+    label : str
         label of dataset, by default ""
-    linestyle : str, optional
+    linestyle : str
         plot linestyle, by default "-" (solid)
-    plot_errors : bool, optional
+    plot_errors : bool
         if true, uncertainty bounds are plotted, by default True
     """
-    for (
-        _,
-        row,
-    ) in result_dataframe.iterrows():  # iterate over each row of the timeseries
-        time_period = row["end_dates"] - row["start_dates"]
-        changes_per_year = np.array(row["changes"]) / time_period
-        ax.plot(
-            [row["start_dates"], row["end_dates"]],
-            [changes_per_year, changes_per_year],
-            color=colour,
-            linestyle=linestyle,
-        )
-        if plot_errors:
-            ax.fill_between(
-                [row["start_dates"], row["end_dates"]],
-                [changes_per_year, changes_per_year] + np.array(row["errors"]) / time_period,
-                [changes_per_year, changes_per_year] - np.array(row["errors"]) / time_period,
-                alpha=0.15,
-                color=colour,
+    from matplotlib.collections import LineCollection, PolyCollection
+
+    if len(result_dataframe) == 0:
+        ax.plot([], [], label=label, color=colour, linestyle=linestyle)
+        return
+
+    time_period = result_dataframe["end_dates"] - result_dataframe["start_dates"]
+    changes_per_year = np.array(result_dataframe["changes"]) / time_period
+
+    # Vectorized line segments
+    segments = np.array(
+        [
+            [[start, rate], [end, rate]]
+            for start, end, rate in zip(
+                result_dataframe["start_dates"], result_dataframe["end_dates"], changes_per_year, strict=False
             )
+        ]
+    )
+
+    line_collection = LineCollection(segments, colors=colour, linestyles=linestyle)
+    ax.add_collection(line_collection)
+
+    if plot_errors:
+        errors_per_year = np.array(result_dataframe["errors"]) / time_period
+        upper_bounds = changes_per_year + errors_per_year
+        lower_bounds = changes_per_year - errors_per_year
+
+        # Vectorized uncertainty bands
+        poly_verts = np.array(
+            [
+                [[start, lower], [start, upper], [end, upper], [end, lower]]
+                for start, end, lower, upper in zip(
+                    result_dataframe["start_dates"],
+                    result_dataframe["end_dates"],
+                    lower_bounds,
+                    upper_bounds,
+                    strict=False,
+                )
+            ]
+        )
+
+        poly_collection = PolyCollection(poly_verts, facecolors=colour, edgecolors="none", alpha=0.15)
+        ax.add_collection(poly_collection)
+
     # plot label
     ax.plot([], [], label=label, color=colour, linestyle=linestyle)
 
@@ -486,13 +520,13 @@ def plot_cumulative_timeseries_on_axis(
     timeseries: Timeseries,
     ax: mpl.pyplot.axis,
     colour: str,
-    timeseries_for_vertical_adjustment: Timeseries = None,
+    timeseries_for_vertical_adjustment: Timeseries | None = None,
     label: str = "",
     linestyle: str = "-",
     plot_errors: bool = True,
-):
+) -> None:
     """
-    Plots a Timeseries as cumulative timeseries on a given axis
+    Plot a Timeseries as cumulative timeseries on a given axis.
 
     Parameters
     ----------
@@ -502,13 +536,13 @@ def plot_cumulative_timeseries_on_axis(
         matplotlib axis to be plotted on
     colour : str
         hex colour for plot
-    timeseries_for_vertical_adjustment : Timeseries, optional
+    timeseries_for_vertical_adjustment : Timeseries | None
         timeseries to do a vertical adjustment with, by default None
-    label : str, optional
+    label : str
         label of dataset, by default ""
-    linestyle : str, optional
+    linestyle : str
         plot linestyle, by default "-" (solid)
-    plot_errors : bool, optional
+    plot_errors : bool
         if true, uncertainty bounds are plotted, by default True
     """
     df_cum_trend = timeseries.data.as_cumulative_timeseries()
@@ -534,9 +568,9 @@ def plot_cumulative_timeseries_on_axis(
         )
 
 
-def finalise_save_to_file_and_close_plot(output_filepath: str):
+def finalise_save_to_file_and_close_plot(output_filepath: str) -> None:
     """
-    Applies tight_layout, saves figure and closes figure.
+    Apply tight_layout, save figure and close figure.
 
     Parameters
     ----------
@@ -576,13 +610,14 @@ def add_labels_axlines_and_title(
     rate_axis_labels: list[str] | None = None,
     plotting_info_text: str | None = None,
     plotting_info_title: str = "Info on plotting:",
-):
+) -> None:
     """
-    Extend plot with labels, legend etc.:
+    Extend plot with labels, legend etc.
+
     - Adds labels to axes with units
     - Adds title
     - Adds legend
-    - Adds a horizontal axhline at 0
+    - Adds a horizontal axhline at 0.
 
     Parameters
     ----------
@@ -594,18 +629,18 @@ def add_labels_axlines_and_title(
         unit for label description, e.g. 'Gt'
     title : str
         plot title
-    legend_fontsize : int, optional
+    legend_fontsize : int
         legend font size, by default 9
-    legend_outside_plot : bool, optional
+    legend_outside_plot : bool
         if True the legend is plotted outside the plot. good for when there are many datasets in on plot
         by default True
-    rate_axis_labels : list[str] | None, optional
+    rate_axis_labels : list[str] | None
         custom y-axis labels for the rate panels, in top-to-bottom order,
         by default None
-    plotting_info_text : str | None, optional
+    plotting_info_text : str | None
         optional explanatory text shown in a small bottom-right figure box,
         by default None
-    plotting_info_title : str, optional
+    plotting_info_title : str
         heading for the optional plotting info box, by default "Info on plotting"
     """
     from matplotlib.offsetbox import AnchoredOffsetbox, TextArea, VPacker
@@ -616,10 +651,10 @@ def add_labels_axlines_and_title(
     if rate_axis_labels is None:
         rate_axis_labels = [f"Change\n[{unit} per year]"] * len(rate_axes)
         if len(rate_axes) > 1:
-            rate_axis_labels[1] = f"Change (zoomed in)\n[{unit}]"
+            rate_axis_labels[1] = f"Change (zoomed in)\n[{unit} per year]"
 
     axes[0].set_title(title, fontsize=TITLE_FONTSIZE)
-    for rate_axis, rate_axis_label in zip(rate_axes, rate_axis_labels):
+    for rate_axis, rate_axis_label in zip(rate_axes, rate_axis_labels, strict=False):
         rate_axis.axhline(0, color="grey", linewidth=0.9, linestyle="--")
         rate_axis.set_ylabel(rate_axis_label, fontsize=LABEL_FONTSIZE)
         rate_axis.tick_params(axis="both", labelsize=TICK_LABEL_FONTSIZE)

@@ -1,6 +1,7 @@
 """Prepare, filter, and transform datasets for GlaMBIE processing."""
 
 import logging
+import re
 import warnings
 from typing import Literal
 
@@ -602,7 +603,7 @@ def check_and_handle_gaps_in_timeseries(
         - data catalogue with new datasets containing no gaps.
           will contain more datasets than input data catalogue when gaps were found.
         - list of lists containing the user group names of the datasets that have been split up
-          e.g. [["rabbit_1", "rabbit_2"], ["seal_1", "seal_2", "seal_3"]]
+          e.g. [["rabbit_split_1", "rabbit_split_2"], ["seal_split_1", "seal_split_2", "seal_split_3"]]
     """
     new_datasets = []
     list_of_split_series = []
@@ -615,8 +616,8 @@ def check_and_handle_gaps_in_timeseries(
             grouped_timeseries = []
             for idx, split_timeseries in enumerate(split_dataframes):
                 timeseries_copy = timeseries.copy()
-                # rename user group name to be unique
-                timeseries_copy.user_group = f"{timeseries_copy.user_group}_{idx + 1!s}"
+                # rename user group name to be unique (use _split_N suffix)
+                timeseries_copy.user_group = f"{timeseries_copy.user_group}_split_{idx + 1!s}"
                 timeseries_copy.data.changes = np.array(split_timeseries["changes"])
                 timeseries_copy.data.errors = np.array(split_timeseries["errors"])
                 timeseries_copy.data.start_dates = np.array(split_timeseries["start_dates"])
@@ -674,7 +675,7 @@ def recombine_split_timeseries_in_catalogue(
         input data catalogue which potentially have been split up due to gaps
     names_of_split_datasets_in_catalogue : list[list[str]]
         list with user group names of datasets within the data catalogue that have been split
-        e.g. [["rabbit_1", "rabbit_2"], ["seal_1", "seal_2", "seal_3"]]
+        e.g. [["rabbit_split_1", "rabbit_split_2"], ["seal_split_1", "seal_split_2", "seal_split_3"]]
 
     Returns
     -------
@@ -722,7 +723,8 @@ def recombine_split_timeseries_in_catalogue(
         new_dataset.data.end_dates = np.array(df["end_dates"])
         new_dataset.data.changes = np.array(df["changes"])
         new_dataset.data.errors = np.array(df["errors"])
-        new_dataset.user_group = new_dataset.user_group[:-2]  # remove the underscore and numbering from the name
+        # remove the _split_N suffix from the name to restore the original name
+        new_dataset.user_group = re.sub(r"_split_\d+$", "", str(new_dataset.user_group))
         new_datasets.append(new_dataset)
 
     # now add all datasets to list that weren't split

@@ -271,12 +271,13 @@ def test_check_and_handle_gaps_in_timeseries(example_catalogue_filled: DataCatal
     # and no more gaps in the data
     for dataset in result_catalogue.datasets:
         assert dataset.data.is_cumulative_valid()
+    base_name = str(example_catalogue_filled.datasets[1].user_group)
     assert np.array_equal(
         split_dataset_names,
         [
             [
-                example_catalogue_filled.datasets[1].user_group + "_1",
-                example_catalogue_filled.datasets[1].user_group + "_2",
+                base_name + "_split_1",
+                base_name + "_split_2",
             ]
         ],
     )

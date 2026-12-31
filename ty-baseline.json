@@ -1811,12 +1811,6 @@
         "lineCount": 1
       },
       {
-        "rule": "not-subscriptable",
-        "startColumn": 33,
-        "endColumn": 60,
-        "lineCount": 1
-      },
-      {
         "rule": "invalid-assignment",
         "startColumn": 8,
         "endColumn": 45,
@@ -4156,18 +4150,6 @@
         "rule": "missing-union-attribute",
         "startColumn": 15,
         "endColumn": 47,
-        "lineCount": 1
-      },
-      {
-        "rule": "unsupported-operator",
-        "startColumn": 16,
-        "endColumn": 70,
-        "lineCount": 1
-      },
-      {
-        "rule": "unsupported-operator",
-        "startColumn": 16,
-        "endColumn": 70,
         "lineCount": 1
       },
       {

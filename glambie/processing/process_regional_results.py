@@ -573,19 +573,27 @@ def _run_region_timeseries_for_one_source(
             output_path_handler.get_plot_output_file_path(region=region, data_group=data_group, plot_file_name=""),
         )
         # prepare data catalogues for plotting if they have been split due to gaps
-        if len(split_dataset_names_annual) > 0:
-            data_catalogue_trends = recombine_split_timeseries_in_catalogue(
-                data_catalogue_trends, split_dataset_names_trends
-            )
-            catalogue_calibrated_series = recombine_split_timeseries_in_catalogue(
-                catalogue_calibrated_series, split_dataset_names_trends
-            )
-            data_catalogue_annual_raw = recombine_split_timeseries_in_catalogue(
-                data_catalogue_annual_raw, split_dataset_names_annual
-            )
-            data_catalogue_trends_raw = recombine_split_timeseries_in_catalogue(
-                data_catalogue_trends_raw, split_dataset_names_trends
-            )
+        if len(split_dataset_names_annual) > 0 or len(split_dataset_names_trends) > 0:
+            # Merge split datasets in trends and calibrated series for plotting
+            if split_dataset_names_trends:
+                data_catalogue_trends_homogenized = recombine_split_timeseries_in_catalogue(
+                    data_catalogue_trends_homogenized, split_dataset_names_trends
+                )
+                catalogue_calibrated_series = recombine_split_timeseries_in_catalogue(
+                    catalogue_calibrated_series, split_dataset_names_trends
+                )
+            # Merge split datasets in raw data for consistency
+            if split_dataset_names_annual:
+                data_catalogue_annual_raw = recombine_split_timeseries_in_catalogue(
+                    data_catalogue_annual_raw, split_dataset_names_annual
+                )
+            if split_dataset_names_trends:
+                data_catalogue_trends_raw = recombine_split_timeseries_in_catalogue(
+                    data_catalogue_trends_raw, split_dataset_names_trends
+                )
+                data_catalogue_trends = recombine_split_timeseries_in_catalogue(
+                    data_catalogue_trends, split_dataset_names_trends
+                )
 
         output_arguments = {
             "output_path_handler": output_path_handler,

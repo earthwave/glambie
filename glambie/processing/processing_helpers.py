@@ -453,7 +453,7 @@ def convert_datasets_to_unit_gt(
         data catalogue to be converted
     rgi_area_version : int
         version of RGI area to use for area adjustment
-    area_change_type : {"static", "dynamic"},
+    area_change_type : Literal["static", "dynamic"]
         Type of area adjustment applied, which must also be used
         to remove it.
 

@@ -1,6 +1,9 @@
 """Handy functions to help making plots."""
 
 import matplotlib as mpl
+import matplotlib.axes
+import matplotlib.figure
+import matplotlib.lines
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -199,7 +202,7 @@ def get_annual_variability_ylim(
 
 
 def add_vertical_year_lines(
-    axes: mpl.pyplot.axes,
+    axes: mpl.axes.Axes | np.ndarray | list[mpl.axes.Axes],
     start_date: float,
     end_date: float,
     colour: str = "0.72",
@@ -211,7 +214,7 @@ def add_vertical_year_lines(
 
     Parameters
     ----------
-    axes : mpl.pyplot.axes
+    axes : mpl.axes.Axes | np.ndarray | list[mpl.axes.Axes]
         one axis or an iterable of axes
     start_date : float
         lower x-limit used to determine year divider placement
@@ -444,10 +447,10 @@ def _apply_vertical_adjustment_to_cumulative_segment(
 
 def plot_non_cumulative_timeseries_on_axis(
     result_dataframe: pd.DataFrame,
-    ax: mpl.pyplot.axis,
+    ax: mpl.axes.Axes,
     colour: str,
     label: str = "",
-    linestyle: str = "-",
+    linestyle: str | tuple = "-",
     plot_errors: bool = True,
 ) -> None:
     """
@@ -457,14 +460,15 @@ def plot_non_cumulative_timeseries_on_axis(
     ----------
     result_dataframe : pd.DataFrame
         Dataframe to be plotted
-    ax : mpl.pyplot.axis
+    ax : mpl.axes.Axes
         matplotlib axis to be plotted on
     colour : str
         hex colour for plot
     label : str
         label of dataset, by default ""
-    linestyle : str
-        plot linestyle, by default "-" (solid)
+    linestyle : str | tuple
+        plot linestyle, by default "-" (solid). Can be a string like "-", "--", "-.", ":"
+        or a tuple (offset, (on_pixels, off_pixels)) for custom dashes
     plot_errors : bool
         if true, uncertainty bounds are plotted, by default True
     """
@@ -496,18 +500,16 @@ def plot_non_cumulative_timeseries_on_axis(
         lower_bounds = changes_per_year - errors_per_year
 
         # Vectorized uncertainty bands
-        poly_verts = np.array(
-            [
-                [[start, lower], [start, upper], [end, upper], [end, lower]]
-                for start, end, lower, upper in zip(
-                    result_dataframe["start_dates"],
-                    result_dataframe["end_dates"],
-                    lower_bounds,
-                    upper_bounds,
-                    strict=False,
-                )
-            ]
-        )
+        poly_verts = [
+            [[start, lower], [start, upper], [end, upper], [end, lower]]
+            for start, end, lower, upper in zip(
+                result_dataframe["start_dates"],
+                result_dataframe["end_dates"],
+                lower_bounds,
+                upper_bounds,
+                strict=False,
+            )
+        ]
 
         poly_collection = PolyCollection(poly_verts, facecolors=colour, edgecolors="none", alpha=0.15)
         ax.add_collection(poly_collection)
@@ -518,7 +520,7 @@ def plot_non_cumulative_timeseries_on_axis(
 
 def plot_cumulative_timeseries_on_axis(
     timeseries: Timeseries,
-    ax: mpl.pyplot.axis,
+    ax: mpl.axes.Axes,
     colour: str,
     timeseries_for_vertical_adjustment: Timeseries | None = None,
     label: str = "",
@@ -532,7 +534,7 @@ def plot_cumulative_timeseries_on_axis(
     ----------
     timeseries : Timeseries
         Timeseries object to be plotted
-    ax : mpl.pyplot.axis
+    ax : mpl.axes.Axes
         matplotlib axis to be plotted on
     colour : str
         hex colour for plot
@@ -602,7 +604,7 @@ def finalise_save_to_file_and_close_plot(output_filepath: str) -> None:
 
 
 def add_labels_axlines_and_title(
-    axes: mpl.pyplot.axes,
+    axes: np.ndarray,
     unit: str,
     title: str,
     legend_fontsize: int = 9,
@@ -621,7 +623,7 @@ def add_labels_axlines_and_title(
 
     Parameters
     ----------
-    axes : mpl.pyplot.axes
+    axes : np.ndarray
         axes object with two or three stacked axes. The first axis shows the
         non-cumulative timeseries, an optional middle axis shows a zoom of that
         same rate plot, and the last axis shows the cumulative timeseries.

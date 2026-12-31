@@ -213,7 +213,7 @@ def _combine_regional_results_into_global(
         regional results (homogenized to the same year)
     rgi_area_version : int
         version of RGI area to use for area adjustment
-    area_change_type : {"static", "dynamic"},
+    area_change_type : Literal["static", "dynamic"]
         Type of area adjustment used to weight regional results
 
     Returns
@@ -221,6 +221,11 @@ def _combine_regional_results_into_global(
     Timeseries
         Globally aggregated timeseries in input unit
 
+    Raises
+    ------
+    ValueError
+        If the area_change_type is unsupported, if datasets don't use the same RGI
+        area version, or if datasets don't match the expected RGI version.
     """
     unit = _validate_regional_results_for_global_combination(regional_results_catalogue)
     if area_change_type not in ("static", "dynamic"):

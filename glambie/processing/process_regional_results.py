@@ -384,7 +384,7 @@ def convert_and_save_one_region_to_gigatonnes(
         object to handle output path. If set to None, no plots / other data will be saved
     rgi_area_version : int
         version of RGI area to use for area adjustment
-    area_change_type : {"static", "dynamic"}
+    area_change_type : Literal["static", "dynamic"]
         Type of area adjustment applied, which must also be used
         to remove it.
 

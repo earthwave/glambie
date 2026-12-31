@@ -605,6 +605,8 @@ class Timeseries:
         ------
         NotImplementedError
             For units to be converted that are not implemented yet
+        ValueError
+            If region is not set when converting from Gigatonnes to mwe.
         """
         if self.unit == "mwe":  # no conversion needed as already in mwe
             return self.copy()
@@ -759,9 +761,9 @@ class Timeseries:
         ----------
         rgi_area_version : int
             version of RGI used for area change
-        area_change_operation : {"apply", "remove"}
+        area_change_operation : Literal["apply", "remove"]
             Whether to apply or remove the area adjustment.
-        area_change_type : {"static", "dynamic"}
+        area_change_type : Literal["static", "dynamic"]
             Static uses the regional linear area change rate. Dynamic uses
             annual areas interpolated at each interval midpoint, with at
             most two years of linear extrapolation. Use the same type and
@@ -775,13 +777,10 @@ class Timeseries:
         Raises
         ------
         ValueError
-            When units are not either 'm' or 'mwe'
-        ValueError
-            When trying to apply area change on a dataset where it's already applied
-        ValueError
-            When trying to remove area change on a dataset where it's not already applied
-        ValueError
-            When the operation, type, RGI version, region, or dates are unsupported,
+            When units are not either 'm' or 'mwe', or when trying to apply area
+            change on a dataset where it's already applied, or when trying to
+            remove area change on a dataset where it's not already applied, or
+            when the operation, type, RGI version, region, or dates are unsupported,
             or do not match a known previously applied adjustment.
         """
         if area_change_operation not in ("apply", "remove"):

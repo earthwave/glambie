@@ -202,7 +202,7 @@ class GlambieRunConfig(Config):
         Method used to extract trends.
     seasonal_correction_method : str
         Method used for seasonal correction.
-    area_change_type : {"static", "dynamic"}
+    area_change_type : Literal["static", "dynamic"]
         Method used to adjust glacier area over time.
     """
 

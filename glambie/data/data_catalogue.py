@@ -463,13 +463,9 @@ class DataCatalogue:
         Raises
         ------
         ValueError
-            If timeseries within catalogue are not all the same unit.
-        ValueError
-            If timeseries within catalogue are not all provided at sigma-2 (95%) uncertainty level.
-        ValueError
-            If timeseries within catalogue are not all using the same RGI area version.
-        ValueError
-            If timeseries within catalogue have different area change adjustments.
+            If timeseries within catalogue are not all the same unit, or not all provided at sigma-2
+            (95%) uncertainty level, or not all using the same RGI area version, or have different
+            area change adjustments.
         """
         if not self.datasets_are_same_unit():
             raise ValueError("Timeseries within catalogue need to be same unit before performing this operation.")

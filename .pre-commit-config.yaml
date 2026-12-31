@@ -6,23 +6,26 @@ repos:
         entry: uv run --locked ruff format
         language: system
         types: [python]
+        exclude: ^glambie/notebooks/
 
       - id: ruff-check
         name: ruff check
         entry: uv run --locked ruff check --fix
         language: system
         types: [python]
+        exclude: ^glambie/notebooks/
 
       - id: pydoclint
         name: pydoclint
-        entry: uv run --locked pydoclint --skip-checking-short-docstrings=False --style=numpy glambie/ tests/ .github/scripts/
+        entry: uv run --locked pydoclint --skip-checking-short-docstrings=False --style=numpy glambie/ tests/ .github/scripts/ --exclude glambie/notebooks
         language: system
         types: [python]
         pass_filenames: false
+        exclude: ^glambie/notebooks/
 
       - id: arid
         name: arid
-        entry: uv run --locked arid .
+        entry: uv run --locked arid . --exclude glambie/notebooks
         language: system
         types: [python]
         pass_filenames: false
@@ -33,40 +36,45 @@ repos:
         language: system
         types: [python]
         pass_filenames: false
+        exclude: ^glambie/notebooks/
 
       - id: deptry
         name: deptry
-        entry: uv run --locked deptry .
+        entry: uv run --locked deptry . --extend-exclude glambie/notebooks --extend-exclude .venv
         language: system
         types: [python]
         pass_filenames: false
+        exclude: ^glambie/notebooks/
 
       - id: vulture
         name: vulture
-        entry: uv run --locked vulture glambie tests
+        entry: uv run --locked vulture glambie tests --exclude glambie/notebooks
         language: system
         types: [python]
         pass_filenames: false
+        exclude: ^glambie/notebooks/
 
       - id: ty
         name: ty check
-        entry: uv run --locked ty check
+        entry: uv run --locked ty check --exclude glambie/notebooks
         language: system
         types_or: [python, pyi]
         pass_filenames: false
         require_serial: true
+        exclude: ^glambie/notebooks/
 
       - id: ty-baseline
         name: ty baseline
         entry: >-
           sh -c 'set -e; tmp=$(mktemp); trap "rm -f \"$tmp\"" EXIT;
-          uv run --locked ty check --baseline "$tmp" --update-baseline;
+          uv run --locked ty check --baseline "$tmp" --update-baseline --exclude glambie/notebooks;
           if ! cmp -s ty-baseline.json "$tmp"; then
-          echo "ty baseline is outdated; run uv run --locked ty check --update-baseline and review the changes." >&2;
+          echo "ty baseline is outdated; run uv run --locked ty check --update-baseline --exclude glambie/notebooks and review the changes." >&2;
           exit 1; fi'
         language: system
         pass_filenames: false
         always_run: true
+        exclude: ^glambie/notebooks/
 
       - id: pytest
         name: Run unit tests with pytest

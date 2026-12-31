@@ -31,8 +31,12 @@ class RGIRegion:
         Relative uncertainty in the regional area.
     area_change : float | None
         Annual glacier area change rate.
-    rgi5_area_reference_year, rgi6_area_reference_year, rgi7_area_reference_year : int | None
-        Reference year for each RGI area version.
+    rgi5_area_reference_year : int | None
+        Reference year for RGI version 5 area.
+    rgi6_area_reference_year : int | None
+        Reference year for RGI version 6 area.
+    rgi7_area_reference_year : int | None
+        Reference year for RGI version 7 area.
     glaciological_year_start : float
         Fractional year when the glaciological year begins.
     """
@@ -62,16 +66,16 @@ class RGIRegion:
 
         Parameters
         ----------
-        start_date : float or np.ndarray
+        start_date : float | np.ndarray
             start date of time period to be considered
-        end_date : float or np.ndarray
+        end_date : float | np.ndarray
             end date of time period to be considered
         rgi_area_version : int
             version of RGI area, currently implemented are 5, 6 and 7
 
         Returns
         -------
-        float or np.ndarray
+        float | np.ndarray
             adjusted area to time period given in km2
 
         Raises
@@ -94,12 +98,12 @@ class RGIRegion:
 
         Parameters
         ----------
-        year : float or np.ndarray
+        year : float | np.ndarray
             Calendar year(s) as integers or decimals.
 
         Returns
         -------
-        float or np.ndarray
+        float | np.ndarray
             Year(s) adjusted to the closest glaciological year start.
             For example, if glaciological_year_start = 0.75:
             - 2000 -> 1999.75 (since 1999.75 is 0.25 away, closer than 2000.75 which is 0.75 away)
@@ -133,14 +137,16 @@ class RGIRegion:
 
         Parameters
         ----------
-        start_date, end_date : float or np.ndarray
-            Start and end dates of each interval, as decimal years.
+        start_date : float | np.ndarray
+            Start date of each interval, as decimal years.
+        end_date : float | np.ndarray
+            End date of each interval, as decimal years.
         rgi_area_version : int
             RGI version (5, 6, or 7).
 
         Returns
         -------
-        float or np.ndarray
+        float | np.ndarray
             Area in km2, interpolated at each midpoint between each start and end date.
 
         Raises

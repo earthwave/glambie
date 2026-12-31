@@ -40,20 +40,22 @@ def timeseries_data_example2():
     )
 
 
-def test_apply_vertical_adjustment_for_cumulative_plot(timeseries_data_example1, timeseries_data_example2):
+def test_apply_vertical_adjustment_for_cumulative_plot(
+    timeseries_data_example1: TimeseriesData, timeseries_data_example2: TimeseriesData
+) -> None:
     reference_timeseries = timeseries_data_example1.as_cumulative_timeseries()
     timeseries_to_adjust = timeseries_data_example2.as_cumulative_timeseries()
     adjusted_series = apply_vertical_adjustment_for_cumulative_plot(
         timeseries_to_adjust=timeseries_to_adjust,
         reference_timeseries=reference_timeseries,
     )
-    assert all(a == b for a, b in zip(timeseries_to_adjust.dates, adjusted_series.dates))
-    assert all(a == b for a, b in zip(timeseries_to_adjust.changes + 7.0, adjusted_series.changes))
+    assert all(a == b for a, b in zip(timeseries_to_adjust.dates, adjusted_series.dates, strict=True))
+    assert all(a == b for a, b in zip(timeseries_to_adjust.changes + 7.0, adjusted_series.changes, strict=True))
 
 
 def test_apply_vertical_adjustment_for_cumulative_plot_not_on_monthly_grid(
-    timeseries_data_example1, timeseries_data_example2
-):
+    timeseries_data_example1: TimeseriesData, timeseries_data_example2: TimeseriesData
+) -> None:
     reference_timeseries = timeseries_data_example1.as_cumulative_timeseries()
     timeseries_to_adjust = timeseries_data_example2.as_cumulative_timeseries()
     adjusted_series = apply_vertical_adjustment_for_cumulative_plot(
@@ -65,12 +67,12 @@ def test_apply_vertical_adjustment_for_cumulative_plot_not_on_monthly_grid(
         timeseries_to_adjust=timeseries_to_adjust,
         reference_timeseries=reference_timeseries,
     )
-    assert all(a == b for a, b in zip(adjusted_series.changes, adjusted_series_off_grid.changes))
+    assert all(a == b for a, b in zip(adjusted_series.changes, adjusted_series_off_grid.changes, strict=True))
 
 
 def test_apply_vertical_adjustment_for_cumulative_plot_with_interpolation(
-    timeseries_data_example1, timeseries_data_example2
-):
+    timeseries_data_example1: TimeseriesData, timeseries_data_example2: TimeseriesData
+) -> None:
     reference_timeseries = timeseries_data_example1.as_cumulative_timeseries()
     timeseries_to_adjust = timeseries_data_example2.as_cumulative_timeseries()
     timeseries_to_adjust.dates = timeseries_to_adjust.dates - 11.0 / 12.0
@@ -80,12 +82,12 @@ def test_apply_vertical_adjustment_for_cumulative_plot_with_interpolation(
         reference_timeseries=reference_timeseries,
     )
     expected_changes = timeseries_to_adjust.changes + (2.0 + 5.0 / 12.0)
-    assert all(a == pytest.approx(b) for a, b in zip(expected_changes, adjusted_series.changes))
+    assert all(a == pytest.approx(b) for a, b in zip(expected_changes, adjusted_series.changes, strict=True))
 
 
 def test_apply_vertical_adjustment_for_cumulative_plot_outside_reference_dataset(
-    timeseries_data_example1, timeseries_data_example2
-):
+    timeseries_data_example1: TimeseriesData, timeseries_data_example2: TimeseriesData
+) -> None:
     reference_timeseries = timeseries_data_example1.as_cumulative_timeseries()
     timeseries_to_adjust = timeseries_data_example2.as_cumulative_timeseries()
     timeseries_to_adjust.dates = timeseries_to_adjust.dates - 3.0  # shift so it starts earlier than reference series
@@ -95,7 +97,7 @@ def test_apply_vertical_adjustment_for_cumulative_plot_outside_reference_dataset
         reference_timeseries=reference_timeseries,
     )
     expected_changes = timeseries_to_adjust.changes + (-3.0)
-    assert all(a == pytest.approx(b) for a, b in zip(expected_changes, adjusted_series.changes))
+    assert all(a == pytest.approx(b) for a, b in zip(expected_changes, adjusted_series.changes, strict=True))
 
 
 def test_split_cumulative_points_by_gap():
@@ -170,7 +172,7 @@ def test_create_three_panel_plot_with_custom_figsize():
     """Test create_three_panel_plot with custom figsize."""
     from glambie.plot.plot_helpers import create_three_panel_plot
 
-    fig, axes = create_three_panel_plot(figsize=(10, 8))
+    fig, _axes = create_three_panel_plot(figsize=(10, 8))
 
     try:
         assert fig.get_figwidth() == 10
@@ -220,7 +222,7 @@ def test_create_two_panel_plot_with_custom_figsize():
     """Test create_two_panel_plot with custom figsize."""
     from glambie.plot.plot_helpers import create_two_panel_plot
 
-    fig, axes = create_two_panel_plot(figsize=(12, 6))
+    fig, _axes = create_two_panel_plot(figsize=(12, 6))
 
     try:
         assert fig.get_figwidth() == 12

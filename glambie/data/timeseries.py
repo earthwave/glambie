@@ -6,7 +6,7 @@ import copy
 import logging
 from dataclasses import dataclass
 from decimal import Decimal, getcontext
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
 import pandas as pd
@@ -398,6 +398,7 @@ class Timeseries:
         if self.data is not None:
             self.is_data_loaded = True
         self.area_change_applied = area_change_applied
+        self._area_change_adjustment: tuple[str, int] | None = None
 
     def load_data(self) -> TimeseriesData:
         """Read data from the specified filepath or gs:// bucket URI.
@@ -604,6 +605,8 @@ class Timeseries:
         ------
         NotImplementedError
             For units to be converted that are not implemented yet
+        ValueError
+            If region is not set when converting from Gigatonnes to mwe.
         """
         if self.unit == "mwe":  # no conversion needed as already in mwe
             return self.copy()
@@ -634,6 +637,9 @@ class Timeseries:
             object_copy.data.errors = np.array(errors_mwe)
             return object_copy
         if str.lower(self.unit) == "gt":
+            if self.region is None:
+                raise ValueError("Area change requires a region.")
+
             # get area
             glacier_area = getattr(self.region, f"rgi{rgi_area_version!s}_area")
             # convert uncertainties
@@ -740,7 +746,12 @@ class Timeseries:
             return object_copy
         raise NotImplementedError(f"Conversion to Gt not implemented yet for Timeseries with unit '{self.unit}'")
 
-    def apply_or_remove_area_change(self, rgi_area_version: int, apply_area_change: bool = True) -> Timeseries:
+    def apply_or_remove_area_change(
+        self,
+        rgi_area_version: int,
+        area_change_operation: Literal["apply", "remove"],
+        area_change_type: Literal["static", "dynamic"],
+    ) -> Timeseries:
         """
         Apply or remove a changing area from observed changes.
 
@@ -750,9 +761,13 @@ class Timeseries:
         ----------
         rgi_area_version : int
             version of RGI used for area change
-        apply_area_change : bool
-            Describes if the area change should be applied or removed
-            If set to False, the area change is removed rather than applied, by default True
+        area_change_operation : Literal["apply", "remove"]
+            Whether to apply or remove the area adjustment.
+        area_change_type : Literal["static", "dynamic"]
+            Static uses the regional linear area change rate. Dynamic uses
+            annual areas interpolated at each interval midpoint, with at
+            most two years of linear extrapolation. Use the same type and
+            RGI version when removing a previously applied adjustment.
 
         Returns
         -------
@@ -762,38 +777,51 @@ class Timeseries:
         Raises
         ------
         ValueError
-            If units are not 'm' or 'mwe', or if area change is already applied or not applied as required.
+            When units are not either 'm' or 'mwe', or when trying to apply area
+            change on a dataset where it's already applied, or when trying to
+            remove area change on a dataset where it's not already applied, or
+            when the operation, type, RGI version, region, or dates are unsupported,
+            or do not match a known previously applied adjustment.
         """
+        if area_change_operation not in ("apply", "remove"):
+            raise ValueError(f"Unsupported area_change_operation: {area_change_operation}")
+        if area_change_type not in ("static", "dynamic"):
+            raise ValueError(f"Unsupported area_change_type: {area_change_type}")
         if self.unit not in ["mwe", "m"]:
             raise ValueError("Area change should only be applied/removed to 'm' or 'mwe'.")
-        if self.area_change_applied and apply_area_change:
+        if self.area_change_applied and area_change_operation == "apply":
             raise ValueError("Area change is already applied to current dataset. Cannot be applied again.")
-        if not self.area_change_applied and not apply_area_change:
+        if not self.area_change_applied and area_change_operation == "remove":
             raise ValueError("Area change is not applied to current dataset. Cannot be removed.")
+        if area_change_operation == "remove" and self._area_change_adjustment is not None:
+            applied_type, applied_version = self._area_change_adjustment
+            if area_change_type != applied_type:
+                raise ValueError(f"Area change was applied using type '{applied_type}'")
+            if rgi_area_version != applied_version:
+                raise ValueError(f"Area change was applied using RGI{applied_version}")
 
         # get area
         glacier_area = getattr(self.region, f"rgi{rgi_area_version!s}_area")
 
         object_copy = self.copy()
-        # conversion with area change
-        adjusted_changes = []
-        adjusted_areas = []
-
         df = self.data.as_dataframe()
-        for start_date, end_date, change in zip(
-            df["start_dates"],
-            df["end_dates"],
-            df["changes"],
-            strict=True,
-        ):
-            adjusted_area = self.region.get_adjusted_area(start_date, end_date, rgi_area_version=rgi_area_version)
-            if apply_area_change:
-                adjusted_changes.append(glacier_area / adjusted_area * change)
-            else:  # remove change
-                adjusted_changes.append(change / (glacier_area / adjusted_area))
-            adjusted_areas.append(adjusted_area)
-        object_copy.data.changes = np.array(adjusted_changes)
-        object_copy.area_change_applied = apply_area_change  # store if has been applied or not
+        if area_change_type == "dynamic":
+            adjusted_areas = self.region.get_dynamic_adjusted_area(
+                df["start_dates"].to_numpy(), df["end_dates"].to_numpy(), rgi_area_version=rgi_area_version
+            )
+        else:
+            adjusted_areas = self.region.get_static_adjusted_area(
+                df["start_dates"].to_numpy(),
+                df["end_dates"].to_numpy(),
+                rgi_area_version=rgi_area_version,
+            )
+        factor = glacier_area / adjusted_areas
+        changes = df["changes"].to_numpy()
+        object_copy.data.changes = changes * factor if area_change_operation == "apply" else changes / factor
+        object_copy.area_change_applied = area_change_operation == "apply"
+        object_copy._area_change_adjustment = (
+            (area_change_type, rgi_area_version) if area_change_operation == "apply" else None
+        )
         return object_copy
 
     def reduce_to_date_window(self, start_date: float, end_date: float, date_window_is_gap: bool = False) -> Timeseries:

@@ -13,6 +13,7 @@ from glambie.data.timeseries import Timeseries, TimeseriesData
 from glambie.processing.processing_helpers import (
     check_and_handle_gaps_in_timeseries,
     convert_datasets_to_annual_trends,
+    convert_datasets_to_unit_gt,
     extend_annual_timeseries_if_shorter_than_time_window,
     filter_catalogue_with_config_settings,
     recombine_split_timeseries_in_catalogue,
@@ -126,6 +127,26 @@ def example_catalogue_filled(svalbard_combination_data: TimeseriesData):
 def glambie_config():
     yaml_abspath = Path("tests/test_data/configs/test_config.yaml")
     return GlambieRunConfig.from_yaml(yaml_abspath)
+
+
+@pytest.mark.parametrize("area_change_type", ["static", "dynamic"])
+def test_convert_datasets_to_unit_gt_removes_selected_area_change(
+    example_catalogue_filled: DataCatalogue, area_change_type: str
+):
+    for ds in example_catalogue_filled.datasets:
+        ds.data.glacier_area_reference = None
+        ds.data.glacier_area_observed = None
+    adjusted_catalogue = DataCatalogue.from_list(
+        [
+            ds.apply_or_remove_area_change(7, area_change_operation="apply", area_change_type=area_change_type)
+            for ds in example_catalogue_filled.datasets
+        ]
+    )
+    result = convert_datasets_to_unit_gt(adjusted_catalogue, 7, area_change_type=area_change_type)
+    for original, converted in zip(example_catalogue_filled.datasets, result.datasets, strict=True):
+        expected = original.convert_timeseries_to_unit_gt(rgi_area_version=7)
+        np.testing.assert_allclose(converted.data.changes, expected.data.changes)
+        assert not converted.area_change_applied
 
 
 def test_filter_catalogue_with_config_settings(example_catalogue_1: DataCatalogue, glambie_config: GlambieRunConfig):
@@ -250,12 +271,13 @@ def test_check_and_handle_gaps_in_timeseries(example_catalogue_filled: DataCatal
     # and no more gaps in the data
     for dataset in result_catalogue.datasets:
         assert dataset.data.is_cumulative_valid()
+    base_name = str(example_catalogue_filled.datasets[1].user_group)
     assert np.array_equal(
         split_dataset_names,
         [
             [
-                example_catalogue_filled.datasets[1].user_group + "_1",
-                example_catalogue_filled.datasets[1].user_group + "_2",
+                base_name + "_split_1",
+                base_name + "_split_2",
             ]
         ],
     )

@@ -10,6 +10,7 @@ region_config_base_path: configuration
 start_year: 2000
 end_year: 2025
 rgi_area_version: 6
+area_change_type: static # or dynamic
 
 datagroups_to_calculate:
   - altimetry

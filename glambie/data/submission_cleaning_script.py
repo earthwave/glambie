@@ -216,13 +216,13 @@ def check_glambie_submission_for_errors(csv_file_path: str, file_check_dataframe
     file_check_dataframe.loc[
         file_check_dataframe.local_filepath.__eq__(csv_file_path),
         "date_check_satisfied",
-    ] = start_dates_and_end_dates_align
+    ] = float(start_dates_and_end_dates_align)
 
     # Likewise if all rows passed the nodata check above, we store nodata_check_satisfied for this file.
     file_check_dataframe.loc[
         file_check_dataframe.local_filepath.__eq__(csv_file_path),
         "nodata_check_satisfied",
-    ] = no_random_nodata_values_used
+    ] = float(no_random_nodata_values_used)
 
     return file_check_dataframe
 

@@ -14,7 +14,20 @@ from datetime import UTC, datetime
 
 
 def _run_git(git_executable: str, *arguments: str) -> str:
-    """Run a git command without invoking a shell."""
+    """Run a git command without invoking a shell.
+
+    Parameters
+    ----------
+    git_executable : str
+        Path to the git executable.
+    *arguments : str
+        Arguments to pass to git.
+
+    Returns
+    -------
+    str
+        The output from the git command.
+    """
     # The executable is resolved from PATH and all arguments are passed as separate argv items.
     return subprocess.check_output(  # noqa: S603
         [git_executable, *arguments],

@@ -1,6 +1,7 @@
 """Process datasets into regional GlaMBIE results."""
 
 import logging
+from typing import Literal
 
 import numpy as np
 
@@ -177,7 +178,9 @@ def run_one_region(
             )
             # apply area change
             trend_combined = trend_combined.apply_or_remove_area_change(
-                glambie_run_config.rgi_area_version, apply_area_change=True
+                glambie_run_config.rgi_area_version,
+                area_change_operation="apply",
+                area_change_type=glambie_run_config.area_change_type,
             )
             # save out with area change applied
             if output_path_handler is not None:
@@ -366,6 +369,7 @@ def convert_and_save_one_region_to_gigatonnes(
     combined_region_timeseries: Timeseries,
     output_path_handler: OutputPathHandler,
     rgi_area_version: int,
+    area_change_type: Literal["static", "dynamic"],
 ) -> tuple[DataCatalogue, Timeseries]:
     """
     Convert regional results to gigatonnes and save plots and CSVs when configured.
@@ -380,6 +384,9 @@ def convert_and_save_one_region_to_gigatonnes(
         object to handle output path. If set to None, no plots / other data will be saved
     rgi_area_version : int
         version of RGI area to use for area adjustment
+    area_change_type : Literal["static", "dynamic"]
+        Type of area adjustment applied, which must also be used
+        to remove it.
 
     Returns
     -------
@@ -388,13 +395,17 @@ def convert_and_save_one_region_to_gigatonnes(
     """
     # convert to gigatonnes
     combined_region_timeseries_gt = combined_region_timeseries.apply_or_remove_area_change(
-        rgi_area_version=rgi_area_version, apply_area_change=False
+        rgi_area_version=rgi_area_version,
+        area_change_operation="remove",
+        area_change_type=area_change_type,
     )
     combined_region_timeseries_gt = combined_region_timeseries_gt.convert_timeseries_to_unit_gt(
         rgi_area_version=rgi_area_version
     )
     catalogue_data_group_results_gt = convert_datasets_to_unit_gt(
-        catalogue_data_group_results, rgi_area_version=rgi_area_version
+        catalogue_data_group_results,
+        rgi_area_version=rgi_area_version,
+        area_change_type=area_change_type,
     )
 
     if output_path_handler is not None:
@@ -562,19 +573,27 @@ def _run_region_timeseries_for_one_source(
             output_path_handler.get_plot_output_file_path(region=region, data_group=data_group, plot_file_name=""),
         )
         # prepare data catalogues for plotting if they have been split due to gaps
-        if len(split_dataset_names_annual) > 0:
-            data_catalogue_trends = recombine_split_timeseries_in_catalogue(
-                data_catalogue_trends, split_dataset_names_trends
-            )
-            catalogue_calibrated_series = recombine_split_timeseries_in_catalogue(
-                catalogue_calibrated_series, split_dataset_names_trends
-            )
-            data_catalogue_annual_raw = recombine_split_timeseries_in_catalogue(
-                data_catalogue_annual_raw, split_dataset_names_annual
-            )
-            data_catalogue_trends_raw = recombine_split_timeseries_in_catalogue(
-                data_catalogue_trends_raw, split_dataset_names_trends
-            )
+        if len(split_dataset_names_annual) > 0 or len(split_dataset_names_trends) > 0:
+            # Merge split datasets in trends and calibrated series for plotting
+            if split_dataset_names_trends:
+                data_catalogue_trends_homogenized = recombine_split_timeseries_in_catalogue(
+                    data_catalogue_trends_homogenized, split_dataset_names_trends
+                )
+                catalogue_calibrated_series = recombine_split_timeseries_in_catalogue(
+                    catalogue_calibrated_series, split_dataset_names_trends
+                )
+            # Merge split datasets in raw data for consistency
+            if split_dataset_names_annual:
+                data_catalogue_annual_raw = recombine_split_timeseries_in_catalogue(
+                    data_catalogue_annual_raw, split_dataset_names_annual
+                )
+            if split_dataset_names_trends:
+                data_catalogue_trends_raw = recombine_split_timeseries_in_catalogue(
+                    data_catalogue_trends_raw, split_dataset_names_trends
+                )
+                data_catalogue_trends = recombine_split_timeseries_in_catalogue(
+                    data_catalogue_trends, split_dataset_names_trends
+                )
 
         output_arguments = {
             "output_path_handler": output_path_handler,
@@ -753,6 +772,7 @@ def _run_region_trends_for_one_source(
     catalogue_calibrated_series = calibrate_timeseries_with_trends_catalogue(
         data_catalogue_trends_homogenized, annual_combined_full_ext
     )
+
     # now combine the calibrated timeseries
     # the trends are not removed when combining, because the dfferences in periods are already reflected
     # with the annual variability dataset

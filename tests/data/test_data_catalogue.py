@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from glambie.const.data_groups import GLAMBIE_DATA_GROUPS
 from glambie.data.data_catalogue import DataCatalogue
 from glambie.data.data_catalogue_helpers import calibrate_timeseries_with_trends_catalogue
 from glambie.data.timeseries import TimeseriesData
@@ -267,6 +268,33 @@ def test_average_timeseries_in_catalogue_both_same(example_catalogue_small: Data
     assert np.array_equal(result_timeseries.data.changes, example_catalogue_small.datasets[0].data.changes)
 
 
+def test_average_preserves_dynamic_area_change_type(example_catalogue_small: DataCatalogue):
+    example_catalogue_small.load_all_data()
+    original = example_catalogue_small.datasets[0]
+    adjusted = original.apply_or_remove_area_change(7, area_change_operation="apply", area_change_type="dynamic")
+    example_catalogue_small.datasets[0] = adjusted
+
+    combined, _ = example_catalogue_small.average_timeseries_in_catalogue(remove_trend=False)
+    with pytest.raises(ValueError, match="type"):
+        combined.apply_or_remove_area_change(7, area_change_operation="remove", area_change_type="static")
+    restored = combined.apply_or_remove_area_change(7, area_change_operation="remove", area_change_type="dynamic")
+    np.testing.assert_allclose(restored.data.changes, original.data.changes)
+
+
+def test_average_rejects_mixed_dynamic_area_change_types(example_catalogue_small: DataCatalogue):
+    example_catalogue_small.load_all_data()
+    original = example_catalogue_small.datasets[0]
+    example_catalogue_small.datasets[0] = original.apply_or_remove_area_change(
+        7, area_change_operation="apply", area_change_type="dynamic"
+    )
+    example_catalogue_small.datasets.append(
+        original.apply_or_remove_area_change(7, area_change_operation="apply", area_change_type="static")
+    )
+
+    with pytest.raises(ValueError, match="different area change adjustments"):
+        example_catalogue_small.average_timeseries_in_catalogue(remove_trend=False)
+
+
 def test_average_timeseries_in_catalogue_example_with_doubled(example_catalogue_small: DataCatalogue):
     example_catalogue_small.load_all_data()
     example_catalogue_small.datasets.append(copy.deepcopy(example_catalogue_small.datasets[0]))
@@ -393,3 +421,44 @@ def test_get_common_period_of_datasets_with_gaps(example_catalogue_small: DataCa
     expected_end_dates = [*expected_end_dates[:2], expected_end_dates[3]]
     assert np.array_equal(common_start_dates, expected_start_dates)
     assert np.array_equal(common_end_dates, expected_end_dates)
+
+
+def test_convert_all_datasets_to_rgi_area_version():
+    """Test conversion of all datasets to the target RGI version."""
+    from glambie.const.regions import REGIONS_BY_ID
+    from glambie.data.timeseries import Timeseries
+
+    region = REGIONS_BY_ID[6]  # Iceland
+    data = TimeseriesData(
+        start_dates=np.array([2010, 2011]),
+        end_dates=np.array([2011, 2012]),
+        changes=np.array([1.0, 2.0]),
+        errors=np.array([0.1, 0.2]),
+    )
+
+    # Create datasets with different RGI versions
+    ts_rgi5 = Timeseries(
+        region=region, data=data, rgi_version=5, user="test1", data_group=GLAMBIE_DATA_GROUPS["altimetry"]
+    )
+    ts_rgi6 = Timeseries(
+        region=region, data=data, rgi_version=6, user="test2", data_group=GLAMBIE_DATA_GROUPS["altimetry"]
+    )
+    ts_rgi7 = Timeseries(
+        region=region, data=data, rgi_version=7, user="test3", data_group=GLAMBIE_DATA_GROUPS["altimetry"]
+    )
+
+    catalogue = DataCatalogue.from_list([ts_rgi5, ts_rgi6, ts_rgi7])
+
+    # Verify initial RGI versions are mixed
+    initial_versions = [ds.rgi_version for ds in catalogue.datasets]
+    assert initial_versions == [5, 6, 7], f"Expected [5, 6, 7], got {initial_versions}"
+
+    # Convert all to RGI version 6
+    converted_catalogue = catalogue.convert_all_datasets_to_rgi_area_version(6)
+
+    # Verify all datasets now have RGI version 6
+    converted_versions = [ds.rgi_version for ds in converted_catalogue.datasets]
+    assert all(v == 6 for v in converted_versions), (
+        f"Expected all datasets to have rgi_version=6, got {converted_versions}"
+    )
+    assert len(converted_catalogue.datasets) == 3, "Expected 3 datasets in converted catalogue"

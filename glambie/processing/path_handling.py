@@ -55,6 +55,21 @@ class OutputPathHandler:
         folder_path.mkdir(parents=True, exist_ok=True)
         return str(folder_path)
 
+    def get_logs_output_folder_path(self) -> str:
+        """
+        Return the folder path for saving logs.
+
+        If a folder doesn't exist it is iteratively created on the fly.
+
+        Returns
+        -------
+        str
+            output folder path
+        """
+        folder_path = Path(self.base_path) / "logs"
+        folder_path.mkdir(parents=True, exist_ok=True)
+        return str(folder_path)
+
     def get_region_and_data_group_output_folder_path(self, region: RGIRegion, data_group: GlambieDataGroup) -> str:
         """
         Return the folder path for saving region and data-group outputs.

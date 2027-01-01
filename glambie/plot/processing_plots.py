@@ -1,6 +1,7 @@
-"""Generate diagnostic plots for GlaMBIE processing results."""
+"""Functions for generating processing plots for visualization of glacier data."""
 
 import matplotlib.pyplot as plt
+import numpy as np
 
 from glambie.const.data_groups import GlambieDataGroup
 from glambie.const.regions import RGIRegion
@@ -8,7 +9,10 @@ from glambie.data.data_catalogue import DataCatalogue
 from glambie.data.timeseries import Timeseries
 from glambie.plot.plot_helpers import (
     add_labels_axlines_and_title,
+    create_three_panel_plot,
+    create_two_panel_plot,
     finalise_save_to_file_and_close_plot,
+    get_annual_variability_ylim,
     get_colours,
     plot_cumulative_timeseries_on_axis,
     plot_non_cumulative_timeseries_on_axis,
@@ -18,6 +22,14 @@ from glambie.processing.processing_helpers import (
     convert_datasets_to_monthly_grid,
     convert_datasets_to_unit_mwe,
     get_reduced_catalogue_to_date_window,
+)
+
+PLOTTING_INFO_TEXT = (
+    "For plotting the cumulative\n"
+    "changes (bottom plot), all\n"
+    "datasets are vertically\n"
+    "adjusted to the combined\n"
+    "time series."
 )
 
 
@@ -37,38 +49,38 @@ def plot_all_plots_for_region_data_group_processing(
     max_date: float,
     rgi_area_version: int,
 ) -> None:
-    """Create the diagnostic plots for one region and data group.
+    """Generate and save all processing plots for a region and data group.
 
     Parameters
     ----------
     output_path_handler : OutputPathHandler
-        Handler for the output paths.
+        Handler for managing output file paths.
     region : RGIRegion
-        Region being processed.
+        The RGI region being processed.
     data_group : GlambieDataGroup
-        Data group being processed.
+        The data group being processed.
     data_catalogue_annual_raw : DataCatalogue
-        Raw annual datasets.
+        Raw annual data catalogue.
     data_catalogue_trends_raw : DataCatalogue
-        Raw long-term trend datasets.
+        Raw trends data catalogue.
     data_catalogue_annual_homogenized : DataCatalogue
-        Homogenized annual datasets.
+        Homogenized annual data catalogue.
     data_catalogue_annual_anomalies : DataCatalogue
-        Annual variability datasets.
+        Annual anomalies data catalogue.
     timeseries_annual_combined : Timeseries
         Combined annual timeseries.
     data_catalogue_trends_homogenized : DataCatalogue
-        Homogenized long-term trend datasets.
+        Homogenized trends data catalogue.
     data_catalogue_calibrated_series : DataCatalogue
-        Annual datasets calibrated with long-term trends.
+        Calibrated series data catalogue.
     timeseries_trend_combined : Timeseries
-        Combined long-term trend timeseries.
+        Combined trend timeseries.
     min_date : float
-        Earliest date to include in the plots.
+        Minimum date for data window.
     max_date : float
-        Latest date to include in the plots.
+        Maximum date for data window.
     rgi_area_version : int
-        Glacier inventory area version used for unit conversion.
+        RGI area version for unit conversion.
     """
     plot_fp = output_path_handler.get_plot_output_file_path(
         region=region, data_group=data_group, plot_file_name="1_annual_input_data.png"
@@ -121,7 +133,7 @@ def plot_all_plots_for_region_data_group_processing(
     plot_fp = output_path_handler.get_plot_output_file_path(
         region=region,
         data_group=data_group,
-        plot_file_name="2_annual_homogenize_data_2.png",
+        plot_file_name="2_annual_homogenize_data_1.png",
     )
     plot_raw_and_homogenized_input_data_of_data_group(
         catalogue_raw=data_catalogue_annual_raw,
@@ -136,7 +148,7 @@ def plot_all_plots_for_region_data_group_processing(
     plot_fp = output_path_handler.get_plot_output_file_path(
         region=region,
         data_group=data_group,
-        plot_file_name="3_annual_homogenize_data.png",
+        plot_file_name="3_annual_homogenize_data_2.png",
     )
     plot_homogenized_input_data_of_data_group(
         catalogue_annual=data_catalogue_annual_homogenized,
@@ -216,182 +228,316 @@ def plot_all_plots_for_region_data_group_processing(
     )
 
 
+def _apply_shared_plot_formatting(axes: np.ndarray | list, plotted_dataframes: list, output_filepath: str) -> None:
+    """Apply shared formatting to plot axes and save to file.
+
+    Extracted helper to avoid duplication of x-limit setting logic.
+
+    Parameters
+    ----------
+    axes : np.ndarray | list
+        List of matplotlib axes to format.
+    plotted_dataframes : list
+        List of dataframes that were plotted.
+    output_filepath : str
+        Path where the plot should be saved.
+    """
+    x_limits = [
+        value
+        for dataframe in plotted_dataframes
+        if len(dataframe) > 0
+        for value in (dataframe["start_dates"].min(), dataframe["end_dates"].max())
+    ]
+    if x_limits:
+        shared_xlim = (min(x_limits), max(x_limits))
+        for axis in axes:
+            axis.set_xlim(shared_xlim)
+    finalise_save_to_file_and_close_plot(output_filepath)
+
+
+def _plot_raw_datasets_on_axes(
+    catalogue_raw: DataCatalogue,
+    axes: np.ndarray | list,
+    colours: list,
+    plot_errors: bool,
+    label_prefix: str,
+    include_second_axis: bool = False,
+    linestyle: str | tuple = "-",
+) -> list:
+    """Plot raw datasets non-cumulative timeseries on specified axes.
+
+    Extracted helper to avoid duplication between raw and homogenized plotting functions.
+
+    Parameters
+    ----------
+    catalogue_raw : DataCatalogue
+        Raw data catalogue to plot.
+    axes : np.ndarray | list
+        Axes to plot on (at least first axis required, second if include_second_axis is True).
+    colours : list
+        List of colors for each dataset.
+    plot_errors : bool
+        Whether to plot error bars.
+    label_prefix : str
+        Prefix for dataset labels (e.g., "Dataset:", "Raw:").
+    include_second_axis : bool
+        Whether to plot on a second axis as well.
+    linestyle : str | tuple
+        Line style to use for plots.
+
+    Returns
+    -------
+    list
+        List of plotted dataframes.
+    """
+    plotted_dataframes = []
+    for count, ds in enumerate(catalogue_raw.datasets):
+        if ds.data is None:
+            continue
+        dataframe = ds.data.as_dataframe()
+        plotted_dataframes.append(dataframe)
+        plot_non_cumulative_timeseries_on_axis(
+            result_dataframe=dataframe,
+            ax=axes[0],
+            colour=colours[count],
+            plot_errors=plot_errors,
+            label=f"{label_prefix} {ds.user_group or 'unknown'}",
+            linestyle=linestyle,
+        )
+        if include_second_axis:
+            plot_non_cumulative_timeseries_on_axis(
+                result_dataframe=dataframe,
+                ax=axes[1],
+                colour=colours[count],
+                plot_errors=plot_errors,
+                label=f"{label_prefix} {ds.user_group or 'unknown'}",
+                linestyle=linestyle,
+            )
+    return plotted_dataframes
+
+
 def plot_raw_input_data_of_data_group(
     catalogue_raw: DataCatalogue,
-    trend_combined: Timeseries,
+    trend_combined: Timeseries | None,
     data_group: GlambieDataGroup,
     region: RGIRegion,
     category: str,
     output_filepath: str,
     plot_errors: bool = True,
 ) -> None:
-    """Plot raw input datasets and their cumulative timeseries.
+    """Plot raw input data for a data group.
 
     Parameters
     ----------
     catalogue_raw : DataCatalogue
-        Raw input datasets.
-    trend_combined : Timeseries
-        Combined long-term trend timeseries.
+        Raw data catalogue to plot.
+    trend_combined : Timeseries | None
+        Combined trend data for vertical adjustment.
     data_group : GlambieDataGroup
-        Data group represented by the datasets.
+        The data group being plotted.
     region : RGIRegion
-        Region represented by the datasets.
+        The region being plotted.
     category : str
-        Label describing the dataset category.
+        Data category (e.g., "annual").
     output_filepath : str
-        Path where the plot will be saved.
+        Path to save the plot file.
     plot_errors : bool
-        Whether to show dataset uncertainties.
+        Whether to plot error bars.
     """
-    _, axes = plt.subplots(2, 1, figsize=(11, 6))
+    include_zoomed_annual_variability = category != "annual"
+    if include_zoomed_annual_variability:
+        _, axes = create_three_panel_plot()
+        cumulative_axis = axes[2]
+    else:
+        _, axes = create_two_panel_plot()
+        cumulative_axis = axes[1]
     colours = get_colours(len(catalogue_raw.datasets))
 
-    # plot non-cumulative timeseries
-    for count, ds in enumerate(catalogue_raw.datasets):
-        plot_non_cumulative_timeseries_on_axis(
-            result_dataframe=ds.data.as_dataframe(),
-            ax=axes[0],
-            colour=colours[count],
-            plot_errors=plot_errors,
-            label="Dataset: " + ds.user_group,
-        )
+    # plot non-cumulative timeseries on the full-scale axis and, when enabled, the zoomed axis
+    plotted_dataframes = _plot_raw_datasets_on_axes(
+        catalogue_raw=catalogue_raw,
+        axes=axes,
+        colours=colours,
+        plot_errors=plot_errors,
+        label_prefix="Dataset:",
+        include_second_axis=include_zoomed_annual_variability,
+        linestyle="-",
+    )
 
     # plot cumulative timeseries
     for count, ds in enumerate(catalogue_raw.datasets):
         plot_cumulative_timeseries_on_axis(
             timeseries=ds,
-            ax=axes[1],
+            ax=cumulative_axis,
             colour=colours[count],
             plot_errors=plot_errors,
             linestyle="-",
             timeseries_for_vertical_adjustment=trend_combined,
-            label="Dataset: " + ds.user_group,
+            label=f"Dataset: {ds.user_group or 'unknown'}",
         )
 
-    unit = catalogue_raw.datasets[0].unit if catalogue_raw.datasets else "unknown"
+    unit = catalogue_raw.datasets[0].unit if len(catalogue_raw.datasets) > 0 else "unknown"
+
+    rate_axis_labels = [f"Change\n[{unit} per year]"]
+    if include_zoomed_annual_variability:
+        rate_axis_labels.append(f"Change (zoomed in)\n[{unit} per year]")
 
     add_labels_axlines_and_title(
         axes=axes,
         unit=unit,
-        legend_fontsize=7,
+        legend_fontsize=8,
         title=f"{region.long_name} - {data_group.long_name} - {category}: raw input data",
+        rate_axis_labels=rate_axis_labels,
+        plotting_info_text=PLOTTING_INFO_TEXT,
     )
-    finalise_save_to_file_and_close_plot(output_filepath)
+    annual_ylim = get_annual_variability_ylim(plotted_dataframes)
+    if include_zoomed_annual_variability and annual_ylim is not None:
+        axes[1].set_ylim(annual_ylim)
+    _apply_shared_plot_formatting(axes, plotted_dataframes, output_filepath)
 
 
 def plot_raw_and_homogenized_input_data_of_data_group(
     catalogue_raw: DataCatalogue,
     catalogue_homogenized: DataCatalogue,
-    trend_combined: Timeseries,
+    trend_combined: Timeseries | None,
     data_group: GlambieDataGroup,
     region: RGIRegion,
     category: str,
     output_filepath: str,
     plot_errors: bool = True,
 ) -> None:
-    """Compare raw and homogenized input datasets.
+    """Plot raw and homogenized input data for a data group.
 
     Parameters
     ----------
     catalogue_raw : DataCatalogue
-        Raw input datasets.
+        Raw data catalogue to plot.
     catalogue_homogenized : DataCatalogue
-        Homogenized input datasets.
-    trend_combined : Timeseries
-        Combined long-term trend timeseries.
+        Homogenized data catalogue to plot.
+    trend_combined : Timeseries | None
+        Combined trend data for vertical adjustment.
     data_group : GlambieDataGroup
-        Data group represented by the datasets.
+        The data group being plotted.
     region : RGIRegion
-        Region represented by the datasets.
+        The region being plotted.
     category : str
-        Label describing the dataset category.
+        Data category (e.g., "annual").
     output_filepath : str
-        Path where the plot will be saved.
+        Path to save the plot file.
     plot_errors : bool
-        Whether to show dataset uncertainties.
+        Whether to plot error bars.
     """
-    _, axes = plt.subplots(2, 1, figsize=(10, 6))
+    _, axes = create_three_panel_plot()
     colours = get_colours(max([len(catalogue_raw.datasets), len(catalogue_homogenized.datasets)]))
 
-    # plot non-cumulative timeseries
-    for count, ds in enumerate(catalogue_raw.datasets):
-        plot_non_cumulative_timeseries_on_axis(
-            result_dataframe=ds.data.as_dataframe(),
-            ax=axes[0],
-            colour=colours[count],
-            plot_errors=plot_errors,
-            label="Raw: " + ds.user_group,
-            linestyle=(0, (1, 1)),
-        )
+    # plot non-cumulative timeseries on the full-scale and annual-variability axes
+    plotted_dataframes = _plot_raw_datasets_on_axes(
+        catalogue_raw=catalogue_raw,
+        axes=axes,
+        colours=colours,
+        plot_errors=plot_errors,
+        label_prefix="Raw:",
+        include_second_axis=True,
+        linestyle=(0, (1, 1)),
+    )
 
     for count, ds in enumerate(catalogue_homogenized.datasets):
+        if ds.data is None:
+            continue
+        dataframe = ds.data.as_dataframe()
+        plotted_dataframes.append(dataframe)
         plot_non_cumulative_timeseries_on_axis(
-            result_dataframe=ds.data.as_dataframe(),
+            result_dataframe=dataframe,
             ax=axes[0],
             colour=colours[count],
             linestyle="-",
             plot_errors=plot_errors,
-            label="Homog.: " + ds.user_group,
+            label=f"Homog.: {ds.user_group or 'unknown'}",
+        )
+        plot_non_cumulative_timeseries_on_axis(
+            result_dataframe=dataframe,
+            ax=axes[1],
+            colour=colours[count],
+            linestyle="-",
+            plot_errors=plot_errors,
+            label=f"Homog.: {ds.user_group or 'unknown'}",
         )
 
     # plot cumulative timeseries
     for count, ds_raw in enumerate(catalogue_raw.datasets):
         plot_cumulative_timeseries_on_axis(
             timeseries=ds_raw,
-            ax=axes[1],
+            ax=axes[2],
             colour=colours[count],
             plot_errors=plot_errors,
             linestyle=(0, (1, 1)),
             timeseries_for_vertical_adjustment=trend_combined,
-            label="Raw: " + ds_raw.user_group,
+            label=f"Raw: {ds_raw.user_group or 'unknown'}",
         )
     for count, ds_homog in enumerate(catalogue_homogenized.datasets):
         plot_cumulative_timeseries_on_axis(
             timeseries=ds_homog,
-            ax=axes[1],
+            ax=axes[2],
             colour=colours[count],
             plot_errors=plot_errors,
             linestyle="-",
             timeseries_for_vertical_adjustment=trend_combined,
-            label="Homog.: " + ds_homog.user_group,
+            label=f"Homog.: {ds_homog.user_group or 'unknown'}",
         )
+
+    if trend_combined is not None:
+        unit = trend_combined.unit or "unknown"
+        rate_axis_labels = [
+            f"Change\n[{unit}]",
+            f"Change (zoomed in)\n[{unit}]",
+        ]
+    else:
+        unit = "unknown"
+        rate_axis_labels = [
+            "Change\n[unknown]",
+            "Change (zoomed in)\n[unknown]",
+        ]
 
     add_labels_axlines_and_title(
         axes=axes,
-        unit=trend_combined.unit,
-        legend_fontsize=7,
+        unit=unit,
+        legend_fontsize=8,
         title=f"{region.long_name} - {data_group.long_name} - {category}: raw input data",
+        rate_axis_labels=rate_axis_labels,
+        plotting_info_text=PLOTTING_INFO_TEXT,
     )
-    finalise_save_to_file_and_close_plot(output_filepath)
+    annual_ylim = get_annual_variability_ylim(plotted_dataframes)
+    if annual_ylim is not None:
+        axes[1].set_ylim(annual_ylim)
+    _apply_shared_plot_formatting(axes, plotted_dataframes, output_filepath)
 
 
 def plot_homogenized_input_data_of_data_group(
     catalogue_annual: DataCatalogue,
-    trend_combined: Timeseries,
+    trend_combined: Timeseries | None,
     data_group: GlambieDataGroup,
     region: RGIRegion,
     output_filepath: str,
     plot_errors: bool = True,
 ) -> None:
-    """Plot homogenized annual datasets and their cumulative timeseries.
+    """Plot homogenized input data for a data group.
 
     Parameters
     ----------
     catalogue_annual : DataCatalogue
-        Homogenized annual datasets.
-    trend_combined : Timeseries
-        Combined long-term trend timeseries.
+        Annual data catalogue to plot.
+    trend_combined : Timeseries | None
+        Combined trend data for vertical adjustment.
     data_group : GlambieDataGroup
-        Data group represented by the datasets.
+        The data group being plotted.
     region : RGIRegion
-        Region represented by the datasets.
+        The region being plotted.
     output_filepath : str
-        Path where the plot will be saved.
+        Path to save the plot file.
     plot_errors : bool
-        Whether to show dataset uncertainties.
+        Whether to plot error bars.
     """
-    _, axes = plt.subplots(2, 1, figsize=(10, 6))
+    _, axes = plt.subplots(2, 1, figsize=(12, 8.5))
     colours = get_colours(len(catalogue_annual.datasets))
 
     # plot non-cumulative timeseries
@@ -401,7 +547,7 @@ def plot_homogenized_input_data_of_data_group(
             ax=axes[0],
             colour=colours[count],
             plot_errors=plot_errors,
-            label="Dataset: " + ds.user_group,
+            label=f"Dataset: {ds.user_group or 'unknown'}",
         )
 
     # plot cumulative timeseries
@@ -413,14 +559,15 @@ def plot_homogenized_input_data_of_data_group(
             plot_errors=plot_errors,
             linestyle="-",
             timeseries_for_vertical_adjustment=trend_combined,
-            label="Dataset: " + ds.user_group,
+            label=f"Dataset: {ds.user_group or 'unknown'}",
         )
 
     add_labels_axlines_and_title(
         axes=axes,
         unit=catalogue_annual.datasets[0].unit,
-        legend_fontsize=7,
+        legend_fontsize=8,
         title=f"{region.long_name} - {data_group.long_name}: homogenized input data",
+        plotting_info_text=PLOTTING_INFO_TEXT,
     )
     finalise_save_to_file_and_close_plot(output_filepath)
 
@@ -433,24 +580,24 @@ def plot_annual_variability_of_data_group(
     output_filepath: str,
     plot_errors: bool = True,
 ) -> None:
-    """Plot annual variability datasets and their combined result.
+    """Plot annual variability of a data group.
 
     Parameters
     ----------
     catalogue_annual_anomalies : DataCatalogue
-        Annual variability datasets.
+        Annual anomalies data catalogue.
     timeseries_combined_annual : Timeseries
-        Combined annual variability timeseries.
+        Combined annual timeseries.
     data_group : GlambieDataGroup
-        Data group represented by the datasets.
+        The data group being plotted.
     region : RGIRegion
-        Region represented by the datasets.
+        The region being plotted.
     output_filepath : str
-        Path where the plot will be saved.
+        Path to save the plot file.
     plot_errors : bool
-        Whether to show dataset uncertainties.
+        Whether to plot error bars.
     """
-    _, axes = plt.subplots(2, 1, figsize=(10, 6))
+    _, axes = plt.subplots(2, 1, figsize=(12, 8.5))
     colours = get_colours(len(catalogue_annual_anomalies.datasets))
 
     # plot non-cumulative timeseries
@@ -460,7 +607,7 @@ def plot_annual_variability_of_data_group(
             ax=axes[0],
             colour=colours[count],
             plot_errors=plot_errors,
-            label="Dataset: " + ds.user_group,
+            label=f"Dataset: {ds.user_group or 'unknown'}",
         )
 
     # plot non-cumulative timeseries - combined solution
@@ -488,7 +635,7 @@ def plot_annual_variability_of_data_group(
             plot_errors=plot_errors,
             linestyle="-",
             timeseries_for_vertical_adjustment=timeseries_combined_annual,
-            label="Dataset: " + ds.user_group,
+            label=f"Dataset: {ds.user_group or 'unknown'}",
         )
 
     plot_cumulative_timeseries_on_axis(
@@ -504,8 +651,9 @@ def plot_annual_variability_of_data_group(
     add_labels_axlines_and_title(
         axes=axes,
         unit=catalogue_annual_anomalies.datasets[0].unit,
-        legend_fontsize=7,
+        legend_fontsize=8,
         title=f"{region.long_name} - {data_group.long_name}: annual anomalies",
+        plotting_info_text=PLOTTING_INFO_TEXT,
     )
     finalise_save_to_file_and_close_plot(output_filepath)
 
@@ -513,32 +661,32 @@ def plot_annual_variability_of_data_group(
 def plot_recalibration_of_annual_variability_with_trends(
     catalogue_trends: DataCatalogue,
     catalogue_calibrated_series: DataCatalogue,
-    trend_combined: Timeseries,
+    trend_combined: Timeseries | None,
     data_group: GlambieDataGroup,
     region: RGIRegion,
     output_filepath: str,
     plot_errors: bool = True,
 ) -> None:
-    """Plot annual variability recalibrated with long-term trends.
+    """Plot recalibration of annual variability with trends.
 
     Parameters
     ----------
     catalogue_trends : DataCatalogue
-        Long-term trend datasets.
+        Trends data catalogue.
     catalogue_calibrated_series : DataCatalogue
-        Annual datasets calibrated with long-term trends.
-    trend_combined : Timeseries
-        Combined long-term trend timeseries.
+        Calibrated series data catalogue.
+    trend_combined : Timeseries | None
+        Combined trend data for vertical adjustment.
     data_group : GlambieDataGroup
-        Data group represented by the datasets.
+        The data group being plotted.
     region : RGIRegion
-        Region represented by the datasets.
+        The region being plotted.
     output_filepath : str
-        Path where the plot will be saved.
+        Path to save the plot file.
     plot_errors : bool
-        Whether to show dataset uncertainties.
+        Whether to plot error bars.
     """
-    _, axes = plt.subplots(2, 1, figsize=(10, 6))
+    _, axes = plt.subplots(2, 1, figsize=(12, 8.5))
     colours = get_colours(len(catalogue_trends.datasets))
 
     # plot non-cumulative timeseries
@@ -587,14 +735,16 @@ def plot_recalibration_of_annual_variability_with_trends(
         axes=axes,
         unit=catalogue_trends.datasets[0].unit,
         title=f"{region.long_name} - {data_group.long_name}: recalibration with trends",
-        legend_fontsize=7,
+        legend_fontsize=8,
+        plotting_info_text=PLOTTING_INFO_TEXT,
     )
 
     add_labels_axlines_and_title(
         axes=axes,
         unit=catalogue_trends.datasets[0].unit,
-        legend_fontsize=7,
+        legend_fontsize=8,
         title=f"{region.long_name} - {data_group.long_name}: recalibration with trends",
+        plotting_info_text=PLOTTING_INFO_TEXT,
     )
     finalise_save_to_file_and_close_plot(output_filepath)
 
@@ -608,26 +758,26 @@ def plot_recalibrated_result_of_data_group(
     output_filepath: str,
     plot_errors: bool = True,
 ) -> None:
-    """Plot the recalibrated result for one data group.
+    """Plot recalibrated result for a data group.
 
     Parameters
     ----------
     catalogue_trends : DataCatalogue
-        Long-term trend datasets.
+        Trends data catalogue.
     catalogue_calibrated_series : DataCatalogue
-        Annual datasets calibrated with long-term trends.
+        Calibrated series data catalogue.
     trend_combined : Timeseries
-        Combined long-term trend timeseries.
+        Combined trend timeseries.
     data_group : GlambieDataGroup
-        Data group represented by the datasets.
+        The data group being plotted.
     region : RGIRegion
-        Region represented by the datasets.
+        The region being plotted.
     output_filepath : str
-        Path where the plot will be saved.
+        Path to save the plot file.
     plot_errors : bool
-        Whether to show dataset uncertainties.
+        Whether to plot error bars.
     """
-    _, axes = plt.subplots(2, 1, figsize=(10, 6))
+    _, axes = plt.subplots(2, 1, figsize=(12, 8.5))
     colours = get_colours(len(catalogue_trends.datasets))
 
     # plot non-cumulative
@@ -646,7 +796,7 @@ def plot_recalibrated_result_of_data_group(
         ax=axes[0],
         colour="black",
         linestyle="--",
-        label="Reconciled solution",
+        label="Combined solution",
         plot_errors=plot_errors,
     )
 
@@ -669,14 +819,15 @@ def plot_recalibrated_result_of_data_group(
         plot_errors=plot_errors,
         linestyle="--",
         timeseries_for_vertical_adjustment=None,
-        label="Reconciled solution",
+        label="Combined solution",
     )
 
     add_labels_axlines_and_title(
         axes=axes,
         unit=catalogue_trends.datasets[0].unit,
-        legend_fontsize=7,
+        legend_fontsize=8,
         title=f"{region.long_name} - {data_group.long_name}: combined solution",
+        plotting_info_text=PLOTTING_INFO_TEXT,
     )
     finalise_save_to_file_and_close_plot(output_filepath)
 
@@ -688,22 +839,22 @@ def plot_combination_of_sources_within_region(
     output_filepath: str,
     plot_errors: bool = True,
 ) -> None:
-    """Plot regional source combinations and the combined estimate.
+    """Plot combination of sources within a region.
 
     Parameters
     ----------
     catalogue_results : DataCatalogue
-        Regional source datasets.
+        Results data catalogue.
     combined_timeseries : Timeseries
-        Combined regional timeseries.
+        Combined timeseries.
     region : RGIRegion
-        Region represented by the datasets.
+        The region being plotted.
     output_filepath : str
-        Path where the plot will be saved.
+        Path to save the plot file.
     plot_errors : bool
-        Whether to show dataset uncertainties.
+        Whether to plot error bars.
     """
-    _, axes = plt.subplots(2, 1, figsize=(10, 6))
+    _, axes = plt.subplots(2, 1, figsize=(12, 8.5))
     colours = get_colours(len(catalogue_results.datasets))
 
     # plot non-cumulative
@@ -722,7 +873,7 @@ def plot_combination_of_sources_within_region(
         ax=axes[0],
         colour="black",
         linestyle="--",
-        label="Reconciled estimate",
+        label="Combined estimate",
         plot_errors=plot_errors,
     )
 
@@ -746,14 +897,15 @@ def plot_combination_of_sources_within_region(
         plot_errors=plot_errors,
         linestyle="-",
         timeseries_for_vertical_adjustment=None,
-        label="Reconciled estimate",
+        label="Combined estimate",
     )
 
     add_labels_axlines_and_title(
         axes=axes,
         unit=combined_timeseries.unit,
         title=f"{region.long_name}: combined estimate",
-        legend_fontsize=7,
+        legend_fontsize=8,
+        plotting_info_text=PLOTTING_INFO_TEXT,
     )
     finalise_save_to_file_and_close_plot(output_filepath)
 
@@ -765,22 +917,22 @@ def plot_combination_of_regions_to_global(
     output_filepath: str,
     plot_errors: bool = True,
 ) -> None:
-    """Plot regional inputs and the global estimate.
+    """Plot combination of regions to global.
 
     Parameters
     ----------
     catalogue_region_results : DataCatalogue
-        Regional result datasets.
+        Region results data catalogue.
     global_timeseries : Timeseries | None
-        Combined global timeseries, if available.
+        Global combined timeseries.
     region : RGIRegion
-        Region represented by the datasets.
+        The region being plotted.
     output_filepath : str
-        Path where the plot will be saved.
+        Path to save the plot file.
     plot_errors : bool
-        Whether to show dataset uncertainties.
+        Whether to plot error bars.
     """
-    _, axes = plt.subplots(2, 1, figsize=(10, 6))
+    _, axes = plt.subplots(2, 1, figsize=(12, 8.5))
     colours = get_colours(len(catalogue_region_results.datasets))
 
     for count, timeseries in enumerate(catalogue_region_results.datasets):
@@ -833,6 +985,7 @@ def plot_combination_of_regions_to_global(
         axes=axes,
         unit=unit,
         title=f"{region.long_name}: combined estimate",
-        legend_fontsize=7,
+        legend_fontsize=8,
+        plotting_info_text=PLOTTING_INFO_TEXT,
     )
     finalise_save_to_file_and_close_plot(output_filepath)

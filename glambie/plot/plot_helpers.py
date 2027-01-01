@@ -295,8 +295,66 @@ def split_cumulative_points_by_gap(
     return segments
 
 
+def _adjust_cumulative_segment(
+    segment_timeseries: pd.DataFrame,
+    reference_timeseries: pd.DataFrame,
+    previous_end_value: float | None,
+    align_after_gaps: bool,
+    is_first_segment: bool,
+) -> pd.DataFrame:
+    """
+    Apply vertical adjustment to a single cumulative segment.
+
+    Parameters
+    ----------
+    segment_timeseries : pd.DataFrame
+        Cumulative segment data to adjust
+    reference_timeseries : pd.DataFrame
+        Reference timeseries for alignment
+    previous_end_value : float | None
+        End value of the previous segment for seamless connection
+    align_after_gaps : bool
+        If True, re-align to reference at segment start. If False, connect seamlessly.
+    is_first_segment : bool
+        Whether this is the first segment in the timeseries
+
+    Returns
+    -------
+    pd.DataFrame
+        Adjusted segment
+    """
+    if align_after_gaps and not is_first_segment:
+        # Re-align to reference value at segment start date
+        segment_start_date = segment_timeseries["dates"].iloc[0]
+
+        if pd.notna(segment_start_date) and len(reference_timeseries) > 0:
+            nearest_ref_idx = (reference_timeseries["dates"] - segment_start_date).abs().idxmin()
+            ref_value_at_gap = reference_timeseries.loc[nearest_ref_idx, "changes"]
+            adjustment_offset = ref_value_at_gap - segment_timeseries["changes"].iloc[0]
+            segment_timeseries["changes"] = segment_timeseries["changes"] + adjustment_offset
+    else:
+        # Connect seamlessly from previous segment
+        segment_timeseries["changes"] = segment_timeseries["changes"] - segment_timeseries["changes"].iloc[0]
+        if previous_end_value is not None:
+            segment_timeseries["changes"] = segment_timeseries["changes"] + previous_end_value
+
+        adjusted_segment = _apply_vertical_adjustment_to_cumulative_segment(
+            timeseries_to_adjust=segment_timeseries,
+            reference_timeseries=reference_timeseries,
+        )
+        if previous_end_value is not None:
+            adjusted_segment["changes"] = (
+                adjusted_segment["changes"] - adjusted_segment["changes"].iloc[0]
+            ) + previous_end_value
+        segment_timeseries["changes"] = adjusted_segment["changes"].to_numpy()
+
+    return segment_timeseries
+
+
 def apply_vertical_adjustment_for_cumulative_plot(
-    timeseries_to_adjust: pd.DataFrame, reference_timeseries: pd.DataFrame
+    timeseries_to_adjust: pd.DataFrame,
+    reference_timeseries: pd.DataFrame,
+    align_after_gaps: bool = False,
 ) -> pd.DataFrame:
     """
     Calculate vertical adjustment for plotting a cumulative series.
@@ -312,6 +370,10 @@ def apply_vertical_adjustment_for_cumulative_plot(
         DataFrame of the timeseries that should be vertically adjusted
     reference_timeseries : pd.DataFrame
         DataFrame of a reference timeseries for calculating vertical adjustment with cumulative timeseries
+    align_after_gaps : bool
+        If True, re-align each segment after gaps to the reference timeseries at that
+        segment's start date. If False, segments continue seamlessly from the
+        previous segment's end value, by default False
 
     Returns
     -------
@@ -339,7 +401,7 @@ def apply_vertical_adjustment_for_cumulative_plot(
     segment_bounds.append((segment_start, valid_indices[-1]))
 
     previous_end_value = None
-    for segment_start_idx, segment_end_idx in segment_bounds:
+    for segment_idx, (segment_start_idx, segment_end_idx) in enumerate(segment_bounds):
         segment_mask = pd.Series(False, index=adjusted_timeseries.index)
         segment_mask.iloc[segment_start_idx : segment_end_idx + 1] = True
         segment_mask &= valid_mask
@@ -348,21 +410,15 @@ def apply_vertical_adjustment_for_cumulative_plot(
             continue
 
         segment_timeseries = adjusted_timeseries.loc[segment_mask].copy()
-        if previous_end_value is not None:
-            segment_timeseries["changes"] = (
-                segment_timeseries["changes"] - segment_timeseries["changes"].iloc[0]
-            ) + previous_end_value
-        else:
-            segment_timeseries["changes"] = segment_timeseries["changes"] - segment_timeseries["changes"].iloc[0]
 
-        adjusted_segment = _apply_vertical_adjustment_to_cumulative_segment(
-            timeseries_to_adjust=segment_timeseries,
+        adjusted_segment = _adjust_cumulative_segment(
+            segment_timeseries=segment_timeseries,
             reference_timeseries=reference_timeseries,
+            previous_end_value=previous_end_value,
+            align_after_gaps=align_after_gaps,
+            is_first_segment=(segment_idx == 0),
         )
-        if previous_end_value is not None:
-            adjusted_segment["changes"] = (
-                adjusted_segment["changes"] - adjusted_segment["changes"].iloc[0]
-            ) + previous_end_value
+
         adjusted_timeseries.loc[segment_mask, "changes"] = adjusted_segment["changes"].to_numpy()
         previous_end_value = adjusted_timeseries.loc[segment_mask, "changes"].iloc[-1]
 
@@ -526,6 +582,7 @@ def plot_cumulative_timeseries_on_axis(
     label: str = "",
     linestyle: str = "-",
     plot_errors: bool = True,
+    align_after_gaps: bool = True,
 ) -> None:
     """
     Plot a Timeseries as cumulative timeseries on a given axis.
@@ -546,12 +603,14 @@ def plot_cumulative_timeseries_on_axis(
         plot linestyle, by default "-" (solid)
     plot_errors : bool
         if true, uncertainty bounds are plotted, by default True
+    align_after_gaps : bool
+        if True, re-align to reference timeseries after gaps, by default True
     """
     df_cum_trend = timeseries.data.as_cumulative_timeseries()
     if timeseries_for_vertical_adjustment is not None:
         df_combined_cum_trend = timeseries_for_vertical_adjustment.data.as_cumulative_timeseries()
         df_cum_trend["changes"] = apply_vertical_adjustment_for_cumulative_plot(
-            df_cum_trend, df_combined_cum_trend
+            df_cum_trend, df_combined_cum_trend, align_after_gaps=align_after_gaps
         ).changes
     ax.plot(
         df_cum_trend["dates"],

@@ -31,8 +31,11 @@ def setup_logging(
         The configured package logger.
     """
     if log_file_path is not None:
+        log_file_path = Path(log_file_path)
+        log_file_path.parent.mkdir(parents=True, exist_ok=True)
+
         logging.basicConfig(
-            filename=log_file_path,
+            filename=str(log_file_path),
             level=log_level,
             filemode="a",
             format="[%(levelname)6s %(asctime)s, %(filename)17s, ln%(lineno)4s, in %(funcName)25s()] %(message)s",
@@ -55,12 +58,11 @@ def setup_logging(
     if write_to_file_and_std_out and log_file_path is not None:  # enable writing to std_out if file specified
         logging.getLogger().addHandler(logging.StreamHandler(sys.stdout))
 
-    if log_file_path is not None and not Path(log_file_path).exists():
-        log_path = Path(log_file_path)
-        with log_path.open("a"):
+    if log_file_path is not None and not log_file_path.exists():
+        with log_file_path.open("a"):
             pass
         # chmod the log file in order to ensure that it can be appended to by other users
-        log_path.chmod(0o666)
+        log_file_path.chmod(0o666)
 
     log.info("Logging setup complete.")
     return log
